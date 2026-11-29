@@ -6,18 +6,18 @@ Catalog website with NB, FinWizz and Vehicle Loans views and PDF downloads.
 
 - `index.html`, `script.js`, `styles.css`: NB and FinWizz catalog.
 - NB catalog: browsers load `/api/catalog` (`api/catalog.js`, a Vercel function). Only that function reads Supabase, server-side, with a secret key. Browsers never contact Supabase. See "Catalog data path" below.
-- `catalog-data.json`: legacy snapshot of the Core Sheet from before 3 Nov 2026. Not used by the site.
 - `finwizz-data.json`: FinWizz product data.
 - `vehicle-loans.html`, `vehicle-loans.js`, `vehicle-loans.css`: Vehicle Loans catalog.
 - `vehicle-data.json` and `vehicle-pdf-terms.json`: vehicle product data and PDF terms.
-- `catalog-runtime.js`, `logo-manifest.json`, bank logo sprites and `assets/catalog/`: shared PDF branding and assets.
+- `bank_logos.png`, `bank_logos_2.png`, `rich-pages.jpg` and `assets/catalog/`: bank logos and PDF artwork. The shared PDF and logo code is embedded at the top of both `script.js` and `vehicle-loans.js`. Change both copies together.
+- `theme.css`, `theme.js`: shared look and the phone layout for all catalog pages.
+- `analytics.js`: consent banner and tracking (see Analytics).
+- `refer/`: Refer & Earn page and referral tools. `api/vh/` runs its OTP in demo mode (`api/_lib/demo.js`, `api/_lib/vh-allowlist.js`).
 - `assets/partner-qr.png`: supplied partner QR.
 
 ## Deploy
 
-Use the contents of this directory as the repository root. Commit the updated files AND the deletions, then deploy the static site to Vercel. No build step is required.
-
-This is a complete replacement repository. Copying these files on top of an older checkout without deleting obsolete files will leave old routes deployed.
+Static site on Vercel with serverless functions in `api/`. There is no build step. Merge to `main` and Vercel deploys it. Set the environment variables listed under "Catalog data path" before deploying.
 
 ## Catalog data path
 
@@ -116,7 +116,3 @@ CTRs: in GA4 → Explore, divide an event's count by `page_view` for the same pa
 ## Status labels
 
 Only Upcoming Banks and PAYOUTS APPLICABLE ONLY FOR 100% FULFILMENT IN METRO CITIES are retained as catalog status labels. Product values, payment modes, filters and functional error messages remain.
-
-## Documentation
-
-See README-UPDATE.md, README-Vehicle-Loans.md and LOGO-COVERAGE.md for the existing PDF, asset and vehicle-catalog details.
