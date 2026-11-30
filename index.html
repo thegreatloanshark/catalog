@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"/>
 <link rel="stylesheet" href="./styles.css"/>
-<link rel="stylesheet" href="./theme.css?v=20261127d"/>
+<link rel="stylesheet" href="./theme.css?v=20261130c"/>
 
 </head>
 <body>
@@ -71,6 +71,7 @@
 <div class="studio-layout" style="display:flex;flex-direction:column;min-height:0;overflow:hidden">
 <div class="studio-controls" style="overflow-y:auto;min-height:0;max-height:none">
 
+<section class="studio-card" id="changes-card" aria-live="polite"></section>
 <section class="studio-card" id="calc-card"><h3>PDF payout calculator</h3><p class="muted">Choose the payout basis for this PDF. Rates are scaled from the standard 90% basis using Round Down.</p><div class="factor-row"><input aria-label="PDF payout basis percentage" id="factor-input" min="0" max="90" step="any" value="90" type="number"/><b>%</b><span id="factor-cap"></span></div></section>
 <section class="studio-card" id="download-city-card"><h3>Applicable Cities</h3><select id="download-city-filter"><option value="">All applicable-city values</option></select></section>
 
@@ -84,7 +85,7 @@
 </div>
 </section></div>
 <script src="./analytics.js?v=20261127cs" defer></script>
-<script src="./script.js?v=20261127-multi" defer></script>
+<script src="./script.js?v=20261130-changes" defer></script>
 <script src="./theme.js?v=20261127d" defer></script>
 
 </body>

@@ -299,7 +299,7 @@ function activeFinwizzBankCard(bank){
   }
   return `<article class="bank-card ${state.display==='list'?'list-card':'grid-card'}" data-bank="${esc(bank.name)}">${bankLogoMarkup(bank.name)}<div><div class="bank-name">${esc(bank.name)}</div><div class="bank-sub"><span class="finwizz-badge">3rd Party</span></div><div class="finwizz-card-meta">${payments.map(p=>`<span class="chip ${String(p).toUpperCase()==='SPOT'?'spot':''}">${esc(p)}</span>`).join('')}<span class="chip">${bank.records.length} product${bank.records.length===1?'':'s'}</span></div></div><div class="bank-middle"><div class="finwizz-product-list">${bank.records.map(r=>`<div class="finwizz-product-row">${selectable?`<label title="Select this 3rd Party product"><input type="checkbox" data-select-finwizz="${esc(r.id)}" ${state.selectedFinwizz.has(r.id)?'checked':''}></label>`:'<span></span>'}<span class="fw-code">${esc(r.code||'—')}</span><span><b>${esc(productWithVariant(r)||'—')}</b></span><span class="fw-payout">${esc(r.productPayout||'—')}</span></div>`).join('')}</div></div><div class="bank-shared-snippet">${esc(unique(bank.records.map(r=>r.conditions)).join(' · ')||'Independent 3rd Party payout terms')}</div><div class="card-actions"><button class="details-btn" data-details="${esc(bank.name)}">Payout Conditions</button></div></article>`;
 }
-function renderCatalog(){const rows=visibleRecords(),banks=groupBanks(rows),fin=state.catalogSource==='finwizz';$('#catalog').className=`catalog ${state.display}-mode`;$('#catalog').innerHTML=banks.map(fin?finwizzBankCard:bankCard).join('');$('#empty-state').classList.toggle('hidden',banks.length>0);$('#result-count').textContent=fin?`Showing ${banks.length} institutions · ${rows.length} 3rd Party product records`:`Showing ${banks.length} institutions · ${rows.length} product records`;$('#active-view-label').textContent=viewLabel();$('#catalog').querySelectorAll('[data-details]').forEach(b=>b.onclick=()=>openDetails(b.dataset.details));if(fin){$('#catalog').querySelectorAll('[data-select-finwizz]').forEach(ch=>ch.onchange=()=>{ch.checked?state.selectedFinwizz.add(ch.dataset.selectFinwizz):state.selectedFinwizz.delete(ch.dataset.selectFinwizz);renderSelection()});}else{$('#catalog').querySelectorAll('[data-select-bank]').forEach(ch=>ch.onchange=()=>{ch.checked?state.selected.add(ch.dataset.selectBank):state.selected.delete(ch.dataset.selectBank);renderSelection()});}}
+function renderCatalog(){const rows=visibleRecords(),banks=groupBanks(rows),fin=state.catalogSource==='finwizz';$('#catalog').className=`catalog ${state.display}-mode`;$('#catalog').innerHTML=banks.map(fin?finwizzBankCard:bankCard).join('');$('#empty-state').classList.toggle('hidden',banks.length>0);$('#result-count').textContent=fin?`Showing ${banks.length} institutions · ${rows.length} 3rd Party product records`:`Showing ${banks.length} institutions · ${rows.length} product records`;$('#active-view-label').textContent=viewLabel();$('#catalog').querySelectorAll('[data-details]').forEach(b=>b.onclick=()=>openDetails(b.dataset.details));if(fin){$('#catalog').querySelectorAll('[data-select-finwizz]').forEach(ch=>ch.onchange=()=>{ch.checked?state.selectedFinwizz.add(ch.dataset.selectFinwizz):state.selectedFinwizz.delete(ch.dataset.selectFinwizz);renderSelection()});}else{$('#catalog').querySelectorAll('[data-select-bank]').forEach(ch=>ch.onchange=()=>{ch.checked?state.selected.add(ch.dataset.selectBank):state.selected.delete(ch.dataset.selectBank);renderSelection()});}applyChangeHighlights();}
 function renderSelection(){const allowed=canDownload();$('#selection-row').classList.toggle('hidden',!allowed);$('#download-fab').classList.toggle('hidden',!allowed);const n=state.catalogSource==='finwizz'?state.selectedFinwizz.size:state.selected.size;$('#selection-count').textContent=`${n} selected`;}
 function renderAll(){renderCatalog();renderSelection();renderInternalSwitcher();updateSourceSwitcher();updateSourceStatus();}
 function openFinwizzDetails(name){
@@ -386,6 +386,80 @@ async function unlockDownload(e){
  finally{button.disabled=false;}
 }
 
+/* ---------- Catalog changes since the last download (NoBroker catalog) ----------
+   Source: the Supabase change log (catalog_changes, filled by a trigger on catalog_products),
+   read through /api/catalog-changes. The time of the last NoBroker PDF download is kept in this
+   browser; the first time, the last 30 days are shown. */
+const LAST_DOWNLOAD_KEY='nb_last_catalog_download';
+const CHANGE_FIELD_LABELS={payoutT1:'Payout',applicableCities:'Cities',paymentType:'Payment basis',conditions:'Conditions',distilledConditions:'Conditions (short)',loginProcess:'Login process',payoutCapping:'Capping',clawback:'Clawback',payoutTimeline:'Payout timeline',grossNet:'Gross/Net',productType:'Product',variant:'Variant',code:'Code',institutionName:'Bank',topSlabLoanVal:'Top slab',catalogDirective:'Catalog status'};
+let changesUnlocked=false; // stays on for this visit once the download code was entered (downloadAuthorized resets when the panel closes)
+let catalogChanges=null; // {since, fromDownload, list, byBank:Map, newBanks:Set, removedBanks:Set, codes:Set}
+function lastCatalogDownload(){try{return localStorage.getItem(LAST_DOWNLOAD_KEY);}catch(e){return null;}}
+function markCatalogDownloaded(){try{localStorage.setItem(LAST_DOWNLOAD_KEY,new Date().toISOString());}catch(e){}}
+function fmtChangeDate(iso){try{return new Date(iso).toLocaleString('en-IN',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});}catch(e){return iso;}}
+function shortVal(v){const t=String(v??'').replace(/\s+/g,' ').trim();return t?(t.length>48?'':t):'—';}
+function describeChange(c){
+ if(c.type==='added')return 'New';
+ if(c.type==='removed')return 'Removed';
+ return (c.fields||[]).map(k=>{const label=CHANGE_FIELD_LABELS[k]||k,a=shortVal(c.before[k]),b=shortVal(c.after[k]);return a&&b?`${label}: ${a} → ${b}`:`${label} updated`;}).join(' · ');
+}
+async function loadCatalogChanges(){
+ const last=lastCatalogDownload();
+ const url='./api/catalog-changes'+(last?`?since=${encodeURIComponent(last)}`:'');
+ const r=await fetch(url,{cache:'no-store'});
+ const j=await r.json().catch(()=>({}));
+ if(!r.ok){const e=new Error(j.error||`Change log unavailable (${r.status})`);e.setup=!!j.setup;throw e;}
+ const records=mainRecords(),current=new Set(records.map(x=>x.institutionName));
+ const byBank=new Map();(j.changes||[]).forEach(c=>{if(!byBank.has(c.bank))byBank.set(c.bank,[]);byBank.get(c.bank).push(c);});
+ const newBanks=new Set(),removedBanks=new Set();
+ byBank.forEach((list,bank)=>{
+  const currentCount=records.filter(x=>x.institutionName===bank).length;
+  if(!current.has(bank)&&list.every(c=>c.type==='removed'))removedBanks.add(bank);
+  else if(currentCount>0&&list.filter(c=>c.type==='added').length>=currentCount)newBanks.add(bank);
+ });
+ catalogChanges={since:j.since,trackingSince:j.trackingSince,fromDownload:!!last,list:j.changes||[],byBank,newBanks,removedBanks,codes:new Set((j.changes||[]).filter(c=>c.type!=='removed').map(c=>c.bank+'|'+c.code))};
+ return catalogChanges;
+}
+function renderChangesCard(statusText){
+ const card=$('#changes-card');if(!card)return;
+ if(state.downloadSource==='finwizz'){card.innerHTML='<h3>Changes since your last download</h3><p class="muted">Change tracking covers the NoBroker catalog, which syncs from the BA team sheet through Supabase. 3rd Party data is a file in the site, so it has no change log.</p>';return;}
+ if(statusText){card.innerHTML=`<h3>Changes since your last download</h3><p class="muted">${esc(statusText)}</p>`;return;}
+ const c=catalogChanges;if(!c)return;
+ const added=c.list.filter(x=>x.type==='added').length,updated=c.list.filter(x=>x.type==='updated').length,removed=c.list.filter(x=>x.type==='removed').length;
+ const sinceText=c.fromDownload?`since your last download on ${fmtChangeDate(c.since)}`:`in the last 30 days (no earlier download on this device)`;
+ const tracking=c.trackingSince&&new Date(c.trackingSince)>new Date(c.since)?` Tracking started ${fmtChangeDate(c.trackingSince)}.`:'';
+ if(!c.list.length){card.innerHTML=`<h3>Changes since your last download</h3><p class="muted">No changes ${esc(sinceText)}.${esc(tracking)}</p>`;return;}
+ const chips=[c.newBanks.size?`<span class="chg-chip new">${c.newBanks.size} new bank${c.newBanks.size>1?'s':''}</span>`:'',added?`<span class="chg-chip new">${added} new</span>`:'',updated?`<span class="chg-chip upd">${updated} updated</span>`:'',removed?`<span class="chg-chip rem">${removed} removed</span>`:''].join('');
+ const groups=[...c.byBank.entries()].map(([bank,list])=>{
+  const tag=c.newBanks.has(bank)?'<span class="chg-tag new">New bank</span>':c.removedBanks.has(bank)?'<span class="chg-tag rem">Removed bank</span>':'';
+  const items=list.map(x=>`<li class="chg-${x.type}"><span class="chg-what">${esc([x.product,x.variant].filter(Boolean).join(' · '))}${x.code?` <code>${esc(x.code)}</code>`:''}</span><span class="chg-desc">${esc(describeChange(x))}</span></li>`).join('');
+  const find=c.removedBanks.has(bank)?'':`<button type="button" class="chg-find" data-find-bank="${esc(bank)}">Show</button>`;
+  return `<div class="chg-bank"><div class="chg-bank-head"><b>${esc(bank)}</b>${tag}${find}</div><ul>${items}</ul></div>`;
+ }).join('');
+ const findable=[...c.byBank.keys()].filter(b=>!c.removedBanks.has(b));
+ card.innerHTML=`<h3>Changes since your last download</h3><p class="muted">${c.list.length} change${c.list.length>1?'s':''} ${esc(sinceText)}.${esc(tracking)} Changed banks are highlighted in the catalog.</p><div class="chg-chips">${chips}</div>${findable.length?`<button type="button" class="chg-find-all secondary-btn">Show all changed banks in the catalog</button>`:''}<div class="chg-list">${groups}</div>`;
+ const showBanks=names=>{closeOverlay('download-overlay');const i=$('#search-input');i.value=names.join(', ');state.search=i.value;renderAll();window.scrollTo({top:0,behavior:'smooth'});};
+ card.querySelectorAll('[data-find-bank]').forEach(b=>b.onclick=()=>showBanks([b.dataset.findBank]));
+ const all=card.querySelector('.chg-find-all');if(all)all.onclick=()=>showBanks(findable);
+}
+function applyChangeHighlights(){
+ const c=catalogChanges;if(!c||!changesUnlocked||state.catalogSource==='finwizz')return;
+ document.querySelectorAll('#catalog > .bank-card').forEach(card=>{
+  const bank=card.dataset.bank,list=c.byBank.get(bank);if(!list||c.removedBanks.has(bank))return;
+  card.classList.add('nb-changed');
+  const name=card.querySelector('.bank-name');
+  if(name&&!card.querySelector('.chg-badge')){const isNew=c.newBanks.has(bank);name.insertAdjacentHTML('afterend',`<span class="chg-badge ${isNew?'new':'upd'}" title="${esc(list.map(describeChange).join(' | '))}">${isNew?'New bank':(list.some(x=>x.type==='added')?'New products':'Updated')}</span>`);}
+  card.querySelectorAll('.code-group-code').forEach(el=>{if(c.codes.has(bank+'|'+el.textContent.trim()))el.classList.add('chg-code');});
+ });
+}
+async function showCatalogChanges(){
+ changesUnlocked=true;
+ if(state.downloadSource==='finwizz'){renderChangesCard();return;}
+ renderChangesCard('Checking the change log…');
+ try{await loadCatalogChanges();renderChangesCard();renderCatalog();}
+ catch(e){renderChangesCard(e.setup?'Change tracking is not set up in Supabase yet. See README → Catalog change log.':'Could not load changes right now.');}
+}
+
 function openDownloadStudio(){
  if(!downloadAuthorized){requestDownloadAccess();return;}
  state.downloadSource=state.catalogSource==='finwizz'?'finwizz':'main';
@@ -405,7 +479,7 @@ function openDownloadStudio(){
  const cities=unique((fin?finWizzRecords():mainRecords()).map(r=>r.applicableCities)).sort();
  $('#download-city-filter').innerHTML=`<option value="">All applicable-city values</option>${cities.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join('')}`;
  $('#network-consent').checked=false;
- openOverlay('download-overlay');updateDownloadButton();renderSelection();
+ openOverlay('download-overlay');updateDownloadButton();renderSelection();showCatalogChanges();
 }
 
 function updateDownloadButton(){
@@ -585,7 +659,7 @@ async function finalDownload(){
   const recs=recordsForPdfDownload().map(r=>({...r}));
   if(!recs.length)throw new Error('No selected printable products remain in the latest catalog.');
   const stamp=await getNetworkStamp();const doc=await generateRevampedPdf(recs,stamp,payoutFactor,{source:fin?'finwizz':'main'});
-  doc.save(CatalogAssets.filename(fin?'finwizz':'main'));closeOverlay('download-overlay');
+  doc.save(CatalogAssets.filename(fin?'finwizz':'main'));if(!fin)markCatalogDownloaded();closeOverlay('download-overlay');
  }catch(e){console.error('Download failed',e);alert(`Download failed: ${e?.message||e}`);}
  finally{pdfDownloadBusy=false;updateDownloadButton();}
 }
