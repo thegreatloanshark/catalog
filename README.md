@@ -56,10 +56,34 @@ The Apps Script sync uses a secret key, which is not affected by these changes. 
 After a visitor enters the download code, the download panel lists NoBroker catalog changes since that browser's last NoBroker PDF download: new banks, new products/codes, updated payout, cities, payment basis and conditions (old → new), and removals. The first time on a device it shows the last 30 days. Changed banks and codes are highlighted in the catalog for the rest of the visit. "Show" / "Show all changed banks" filters the catalog to them using comma search.
 
 - Source: `public.catalog_changes` in Supabase. A trigger on `catalog_products` fills it on every insert, update or delete, so every Apps Script sync is logged. Row moves alone (`sourceRow`) are not logged. The website never writes to it.
-- Read through `GET /api/catalog-changes?since=<ISO time>` (`api/catalog-changes.js`, server-side, same `CATALOG_SUPABASE_*` settings). It collapses several edits to one product into a single net change, hides "Not to include in catalog" rows the same way `/api/catalog` does, and looks back at most 366 days.
+- Read through `POST /api/catalog-changes` with the download ID/code (`api/catalog-changes.js`, server-side, same `CATALOG_SUPABASE_*` settings). Without a valid ID/code it returns 401. It collapses several edits to one product into a single net change, hides "Not to include in catalog" rows the same way `/api/catalog` does, and looks back at most 366 days.
 - The last-download time is kept in the browser (`localStorage` key `nb_last_catalog_download`) and set after a successful NoBroker PDF download.
 - 3rd Party and Vehicle Loans are files in this repository, not Supabase, so they have no change log.
 - Logging starts when the trigger is created. Earlier changes were not recorded anywhere.
+
+### Full change log and PDF (IDs with `can_view_changes`)
+
+IDs whose row in `catalog_download_access` has `can_view_changes = true` (Shiv) see **Open full change log** in the download panel after signing in, or can go straight to `index.html#change-log`. The log view lists every entry, newest first, with period, type and comma search filters. Other IDs get 403 from these modes.
+
+- **Download PDF**: the server builds the PDF (`api/_lib/change-log-pdf.js`, `pdfkit`, DejaVu Sans in `api/_lib/fonts/`) straight from Supabase. The browser never builds it. It is AES-256 encrypted with a random owner password that is not kept, so PDF apps allow printing and copying but not editing, annotating or page changes.
+- Every PDF shows a **report ID** (`CL-<first entry>-<last entry>`) and a **fingerprint**, the SHA-256 hash of its last entry, which seals every entry before it. It also shows the result of a full chain check at the time it was made.
+- **Verify a PDF** (bottom of the log view) checks a report ID and fingerprint against Supabase and can download the original again, rebuilt from the same entries. Any edited copy can be compared with it.
+
+How the log is protected in Supabase (migration `catalog_changes_append_only_hash_chain`):
+
+- `catalog_changes` is append-only. Triggers reject every UPDATE, DELETE and TRUNCATE, and the `service_role` key used by the sync and the website has no insert, update or delete rights on it. Only the logging trigger on `catalog_products` adds entries.
+- Each entry's time is set by the database clock (`clock_timestamp()`), whatever the writer sends.
+- Each entry stores `prev_hash` and `row_hash` = SHA-256 of the previous hash plus its own content. `select * from public.verify_catalog_changes();` recomputes the whole chain and reports the first broken entry, if any.
+- Entry numbers can skip when a sync transaction is aborted. The chain, not the numbering, shows that nothing is missing.
+- Limit: the Supabase project owner (database admin) could still drop the triggers. Keep owner access to the project restricted.
+
+To give an ID change-log access (run in the Supabase SQL editor, typing the real ID and code there, never in the repo):
+
+```sql
+insert into public.catalog_download_access (label, credential_sha256, can_view_changes)
+values ('Shiv', encode(sha256(convert_to('<ID>:<code>', 'UTF8')), 'hex'), true);
+-- or, for an existing row:  update public.catalog_download_access set can_view_changes = true where label = '<label>';
+```
 
 Run once in the Supabase SQL editor:
 
@@ -128,7 +152,7 @@ insert into public.catalog_download_access (label, credential_sha256)
 values ('PDF download', '<sha256 of ID:code>');
 ```
 
-To compute a value: `printf '%s' 'ID:code' | sha256sum`. To retire a credential, set `active = false`. Several active rows are allowed.
+To compute a value: `printf '%s' 'ID:code' | sha256sum`. The column `can_view_changes boolean not null default false` controls access to the full change log (see Catalog change log). To retire a credential, set `active = false`. Several active rows are allowed.
 
 ## Analytics
 
