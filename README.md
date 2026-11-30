@@ -51,6 +51,62 @@ alter publication supabase_realtime drop table public.catalog_products, public.c
 
 The Apps Script sync uses a secret key, which is not affected by these changes. After step 3, the old public key returns no catalog data, and `/api/catalog` keeps working.
 
+## Catalog change log (changes since last download)
+
+After a visitor enters the download code, the download panel lists NoBroker catalog changes since that browser's last NoBroker PDF download: new banks, new products/codes, updated payout, cities, payment basis and conditions (old → new), and removals. The first time on a device it shows the last 30 days. Changed banks and codes are highlighted in the catalog for the rest of the visit. "Show" / "Show all changed banks" filters the catalog to them using comma search.
+
+- Source: `public.catalog_changes` in Supabase. A trigger on `catalog_products` fills it on every insert, update or delete, so every Apps Script sync is logged. Row moves alone (`sourceRow`) are not logged. The website never writes to it.
+- Read through `GET /api/catalog-changes?since=<ISO time>` (`api/catalog-changes.js`, server-side, same `CATALOG_SUPABASE_*` settings). It collapses several edits to one product into a single net change, hides "Not to include in catalog" rows the same way `/api/catalog` does, and looks back at most 366 days.
+- The last-download time is kept in the browser (`localStorage` key `nb_last_catalog_download`) and set after a successful NoBroker PDF download.
+- 3rd Party and Vehicle Loans are files in this repository, not Supabase, so they have no change log.
+- Logging starts when the trigger is created. Earlier changes were not recorded anywhere.
+
+Run once in the Supabase SQL editor:
+
+```sql
+create table if not exists public.catalog_changes (
+  id bigint generated always as identity primary key,
+  changed_at timestamptz not null default now(),
+  op text not null check (op in ('INSERT', 'UPDATE', 'DELETE')),
+  product_id text not null,
+  changed_fields text[] not null default '{}',
+  old_row jsonb,
+  new_row jsonb
+);
+create index if not exists catalog_changes_changed_at on public.catalog_changes (changed_at);
+alter table public.catalog_changes enable row level security;
+revoke all on public.catalog_changes from anon, authenticated;
+
+create or replace function public.log_catalog_change() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare fields text[];
+begin
+  if tg_op = 'UPDATE' then
+    select coalesce(array_agg(n.key order by n.key), '{}') into fields
+    from jsonb_each(to_jsonb(new)) n
+    where n.key <> 'sourceRow' and n.value is distinct from (to_jsonb(old) -> n.key);
+    if coalesce(array_length(fields, 1), 0) = 0 then return new; end if;
+    insert into public.catalog_changes (op, product_id, changed_fields, old_row, new_row)
+    values ('UPDATE', new.id, fields, to_jsonb(old), to_jsonb(new));
+    return new;
+  elsif tg_op = 'INSERT' then
+    insert into public.catalog_changes (op, product_id, new_row) values ('INSERT', new.id, to_jsonb(new));
+    return new;
+  else
+    insert into public.catalog_changes (op, product_id, old_row) values ('DELETE', old.id, to_jsonb(old));
+    return old;
+  end if;
+end $$;
+revoke all on function public.log_catalog_change() from public, anon, authenticated;
+
+drop trigger if exists catalog_products_change_log on public.catalog_products;
+create trigger catalog_products_change_log
+after insert or update or delete on public.catalog_products
+for each row execute function public.log_catalog_change();
+```
+
+The Apps Script sync is unchanged. Its upsert fires this trigger for each new or changed product.
+
 ## PDF download access
 
 The download ID/code is checked by `api/download-auth.js` on the server, against the table `public.catalog_download_access` in the catalog Supabase project. It uses the same `CATALOG_SUPABASE_URL` / `CATALOG_SUPABASE_SECRET_KEY` as `/api/catalog`. The browser only sends what the user typed. No credential or hash is shipped in the frontend.
