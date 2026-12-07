@@ -522,3 +522,7 @@ main>.hero .source-status:not(:empty)::before{content:"!";display:inline-grid;pl
   html body .download-studio .studio-controls{flex:1 1 auto!important;height:auto!important;min-height:0!important;max-height:none!important}
   html body .download-studio .download-actions{padding:12px 16px calc(12px + env(safe-area-inset-bottom))!important}
 }
+
+/* Footer link to the change log (sign-in with a change-log ID) */
+.site-footer .footer-link{margin-left:16px;color:inherit;font-weight:700;text-decoration:none}
+.site-footer .footer-link:hover{color:var(--nb-ink);text-decoration:underline}

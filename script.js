@@ -368,7 +368,7 @@ let downloadAuthorized=false;
 let pendingChangeLog=false; // set by the #change-log link: open the log after sign-in instead of the studio
 let accessSession=null; // {id, code, canViewChanges}: kept in memory for this visit only, never stored
 function requestDownloadAccess(){
- pendingChangeLog=false;$('#download-auth-title').textContent='Unlock download';$('#download-auth-form').reset();$('#download-auth-error').textContent='';
+ pendingChangeLog=false;$('#download-auth-title').textContent='Unlock download';$('#download-auth-submit').textContent='Unlock download';$('#download-auth-form').reset();$('#download-auth-error').textContent='';
  openOverlay('download-auth-overlay');$('#download-auth-id').focus();
 }
 async function verifyDownloadAccess(id,code){
@@ -384,7 +384,7 @@ async function unlockDownload(e){
   const ok=await verifyDownloadAccess($('#download-auth-id').value.trim(),$('#download-auth-code').value);
   if(!ok){$('#download-auth-error').textContent='Incorrect ID or code.';$('#download-auth-code').value='';$('#download-auth-code').focus();return;}
   downloadAuthorized=true;$('#download-auth-code').value='';closeOverlay('download-auth-overlay');
-  if(pendingChangeLog){pendingChangeLog=false;if(accessSession&&accessSession.canViewChanges){openChangeLog();return;}}
+  if(pendingChangeLog){if(accessSession&&accessSession.canViewChanges){pendingChangeLog=false;openChangeLog();return;}openOverlay('download-auth-overlay');downloadAuthorized=false;$('#download-auth-error').textContent='This ID cannot open the change log.';return;}
   openDownloadStudio();
  }catch(error){$('#download-auth-error').textContent='Unable to verify right now. Check your connection and try again.';}
  finally{button.disabled=false;}
@@ -784,8 +784,9 @@ function installEvents(){
   ensureDownloadAccessForm();
   $('#download-fab').onclick=requestDownloadAccess;
   $('#download-auth-form').onsubmit=unlockDownload;
-  const changeLogLink=()=>{if((location.hash||'').toLowerCase()!=='#change-log')return;if(accessSession&&accessSession.canViewChanges)openChangeLog();else{requestDownloadAccess();pendingChangeLog=true;$('#download-auth-title').textContent='Open change log';}};
+  const changeLogLink=()=>{if((location.hash||'').toLowerCase()!=='#change-log')return;if(accessSession&&accessSession.canViewChanges)openChangeLog();else{requestDownloadAccess();pendingChangeLog=true;$('#download-auth-title').textContent='Open change log';$('#download-auth-submit').textContent='Open change log';}};
   window.addEventListener('hashchange',changeLogLink);setTimeout(changeLogLink,0);
+  $('#footer-changelog').onclick=e=>{e.preventDefault();if(location.hash.toLowerCase()!=='#change-log')history.replaceState(null,'','#change-log');changeLogLink();};
   $('#code-catalog-tab').onclick=()=>switchCatalogView('public');$('#payout-catalog-tab').onclick=()=>switchCatalogView('t1');$$('input[name="print-mode"]').forEach(el=>el.onchange=()=>updateDownloadButton());
   $('#search-input').oninput=e=>{state.search=e.target.value;renderAll()};
   $('#search-clear').onclick=()=>{$('#search-input').value='';state.search='';renderAll()};
