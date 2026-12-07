@@ -129,7 +129,7 @@ The Apps Script sync is unchanged. Its upsert fires this trigger for each new or
 
 The catalog download and the change log open only after signing in with **Clerk** (Clerk app "NB Loans Catalog", instance `superb-drake-706.clerk.accounts.dev`). The old shared ID/code login was removed from the site and the API; the table `public.catalog_download_access` is kept but no longer read.
 
-- The site loads Clerk's script (`clerk-js` 5.128.3) only when **Sign in** is pressed. The publishable key in `script.js` is public by design.
+- The site loads Clerk's script (`@clerk/ui` 1.44.3, then `clerk-js` 6.46.3; Clerk refuses sign-in from clerk-js 5) only when **Sign in** is pressed. The publishable key in `script.js` is public by design.
 - The browser sends Clerk's short-lived session token. `api/_lib/clerk-session.js` checks it on the server: RS256 signature against Clerk's public keys (`/.well-known/jwks.json`, cached for an hour), issuer, expiry, and that it was issued on `nbloans-catalog*.vercel.app` or localhost. No Clerk secret key is needed, so nothing extra is set in Vercel.
 - The account must then have an active row in `public.catalog_clerk_access` (RLS on, readable only by `service_role`):
 

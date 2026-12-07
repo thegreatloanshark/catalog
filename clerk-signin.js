@@ -5,16 +5,28 @@
 (function(){
  const CLERK_FAPI='https://superb-drake-706.clerk.accounts.dev';
  const CLERK_PUBLISHABLE_KEY='pk_test_c3VwZXJiLWRyYWtlLTcwNi5jbGVyay5hY2NvdW50cy5kZXYk'; // public by design
+ // Clerk Core 3: clerk-js 6 no longer bundles the sign-in UI, so @clerk/ui is loaded first and passed to load().
+ // Keep the two versions from the same release. Clerk refuses sign-in from older SDKs (clerk-js 5).
+ const CLERK_JS_VERSION='6.46.3',CLERK_UI_VERSION='1.44.3';
  let clerkLoading=null;
+ function loadScript(src){
+  return new Promise((resolve,reject)=>{
+   const s=document.createElement('script');s.async=true;s.crossOrigin='anonymous';s.src=src;
+   s.setAttribute('data-clerk-publishable-key',CLERK_PUBLISHABLE_KEY);
+   s.onload=resolve;s.onerror=()=>reject(new Error('Clerk unavailable'));
+   document.head.appendChild(s);
+  });
+ }
  function loadClerk(){
   if(clerkLoading)return clerkLoading;
-  clerkLoading=new Promise((resolve,reject)=>{
-   if(window.Clerk&&window.Clerk.load)return resolve(window.Clerk);
-   const s=document.createElement('script');s.async=true;s.crossOrigin='anonymous';
-   s.src=CLERK_FAPI+'/npm/@clerk/clerk-js@5.128.3/dist/clerk.browser.js';s.setAttribute('data-clerk-publishable-key',CLERK_PUBLISHABLE_KEY);
-   s.onload=()=>window.Clerk?resolve(window.Clerk):reject(new Error('Clerk unavailable'));s.onerror=()=>reject(new Error('Clerk unavailable'));
-   document.head.appendChild(s);
-  }).then(async C=>{await C.load();return C;});
+  clerkLoading=(async()=>{
+   if(!window.__internal_ClerkUICtor)await loadScript(CLERK_FAPI+'/npm/@clerk/ui@'+CLERK_UI_VERSION+'/dist/ui.browser.js');
+   if(!(window.Clerk&&window.Clerk.load))await loadScript(CLERK_FAPI+'/npm/@clerk/clerk-js@'+CLERK_JS_VERSION+'/dist/clerk.browser.js');
+   if(!window.Clerk||!window.__internal_ClerkUICtor)throw new Error('Clerk unavailable');
+   const C=window.Clerk;
+   if(!C.loaded)await C.load({ui:{ClerkUI:window.__internal_ClerkUICtor}});
+   return C;
+  })();
   clerkLoading.catch(()=>{clerkLoading=null;});
   return clerkLoading;
  }
