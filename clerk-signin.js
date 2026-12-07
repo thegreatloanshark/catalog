@@ -24,23 +24,39 @@
    if(!(window.Clerk&&window.Clerk.load))await loadScript(CLERK_FAPI+'/npm/@clerk/clerk-js@'+CLERK_JS_VERSION+'/dist/clerk.browser.js');
    if(!window.Clerk||!window.__internal_ClerkUICtor)throw new Error('Clerk unavailable');
    const C=window.Clerk;
-   if(!C.loaded)await C.load({ui:{ClerkUI:window.__internal_ClerkUICtor}});
+   if(!C.loaded)await C.load({ui:{ClerkUI:window.__internal_ClerkUICtor},routerPush:()=>{},routerReplace:()=>{}});
    return C;
   })();
   clerkLoading.catch(()=>{clerkLoading=null;});
   return clerkLoading;
  }
+ const isSignedIn=C=>!!(C.user&&C.session&&C.session.status!=='pending');
+ // Opens Clerk's sign-in window and resolves once a session is active. Rejects only when the window has been
+ // gone for 2 seconds without a session (Clerk has no "closed" event, and its window re-renders between steps,
+ // e.g. email -> code, so a brief disappearance is not a close).
  async function clerkSignedIn(){
   const C=await loadClerk();
-  if(C.user&&C.session)return C;
+  if(isSignedIn(C))return C;
   return new Promise((resolve,reject)=>{
-   let seen=false,timer=null;
-   const done=(fn,v)=>{clearInterval(timer);stop&&stop();fn(v);};
-   const stop=C.addListener(({user,session})=>{if(user&&session){try{C.closeSignIn()}catch(_){}done(resolve,C);}});
+   let seen=false,goneTicks=0,timer=null,finished=false;
+   const done=(fn,v)=>{if(finished)return;finished=true;clearInterval(timer);try{stop&&stop()}catch(_){}fn(v);};
+   const check=()=>{if(isSignedIn(C)){try{C.closeSignIn()}catch(_){}done(resolve,C);return true;}return false;};
+   const stop=C.addListener(()=>{check();});
    C.openSignIn({});
-   // Clerk has no "closed" event: watch for its modal to appear and then disappear.
-   timer=setInterval(()=>{const open=!!document.querySelector('.cl-modalBackdrop,.cl-modalContent');if(open)seen=true;else if(seen&&!(C.user&&C.session))done(reject,new Error('closed'));},400);
+   timer=setInterval(()=>{
+    if(check())return;
+    const open=!!document.querySelector('.cl-modalBackdrop,.cl-modalContent,.cl-signIn-root');
+    if(open){seen=true;goneTicks=0;return;}
+    if(seen&&++goneTicks>=5)done(reject,new Error('closed'));
+   },400);
   });
  }
-window.CatalogClerk={signedIn:clerkSignedIn,token:async()=>{const C=await loadClerk();return C.session?C.session.getToken():null;},signOut:async()=>{try{const C=await loadClerk();await C.signOut();}catch(_){}}};
+ // Calls fn once a session becomes active (used to carry on if sign-in finishes after the site gave up waiting).
+ async function onSignedIn(fn){
+  const C=await loadClerk();
+  if(isSignedIn(C)){fn(C);return()=>{};}
+  let called=false;const stop=C.addListener(()=>{if(!called&&isSignedIn(C)){called=true;try{stop()}catch(_){}fn(C);}});
+  return stop;
+ }
+window.CatalogClerk={signedIn:clerkSignedIn,onSignedIn,token:async()=>{const C=await loadClerk();return C.session?C.session.getToken():null;},signOut:async()=>{try{const C=await loadClerk();await C.signOut();}catch(_){}}};
 })();
