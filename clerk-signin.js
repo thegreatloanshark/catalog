@@ -58,5 +58,39 @@
   let called=false;const stop=C.addListener(()=>{if(!called&&isSignedIn(C)){called=true;try{stop()}catch(_){}fn(C);}});
   return stop;
  }
-window.CatalogClerk={signedIn:clerkSignedIn,onSignedIn,token:async()=>{const C=await loadClerk();return C.session?C.session.getToken():null;},signOut:async()=>{try{const C=await loadClerk();await C.signOut();}catch(_){}}};
+ /* ---------- Signed-in indicator and Sign out (header of every page that loads this file) ----------
+    Shown while this browser has a Clerk session. Sign out ends the Clerk session and reloads the page, so
+    nothing that was unlocked (download panel, change log) stays open in memory. Clerk is loaded on page open
+    only when this browser signed in here before (localStorage nb_clerk_signed_in, cleared on sign-out) or
+    Clerk's own cookie (__client_uat) says it is signed in; other visitors never load Clerk. */
+ const HINT_KEY='nb_clerk_signed_in'; // set by this site after a sign-in; only says "check Clerk on page open"
+ const hint={get(){try{return localStorage.getItem(HINT_KEY)==='1'}catch(_){return false}},set(on){try{on?localStorage.setItem(HINT_KEY,'1'):localStorage.removeItem(HINT_KEY)}catch(_){}}};
+ const looksSignedIn=()=>hint.get()||/(?:^|;\s*)__client_uat[^=]*=([1-9]\d*)/.test(document.cookie);
+ function emailOf(C){const u=C.user;return(u&&((u.primaryEmailAddress&&u.primaryEmailAddress.emailAddress)||u.username))||'Signed in';}
+ function hideAccount(){const el=document.getElementById('account-chip');if(el)el.remove();hint.set(false);}
+ function showAccount(C){
+  if(!isSignedIn(C)){hideAccount();return;}
+  hint.set(true);
+  const host=document.querySelector('.site-shell');if(!host)return;
+  let el=document.getElementById('account-chip');
+  if(!el){
+   el=document.createElement('div');el.id='account-chip';el.className='account-chip';
+   el.innerHTML='<span class="account-dot" aria-hidden="true"></span><span class="account-email"></span><button type="button" class="account-signout">Sign out</button>';
+   host.appendChild(el);
+   el.querySelector('.account-signout').onclick=signOutEverywhere;
+  }
+  const email=emailOf(C);el.querySelector('.account-email').textContent=email;el.title='Signed in as '+email;
+ }
+ async function signOutEverywhere(){
+  const btn=document.querySelector('#account-chip .account-signout');if(btn){btn.disabled=true;btn.textContent='Signing out…';}
+  try{const C=await loadClerk();await C.signOut();hint.set(false);}
+  catch(e){console.error('Sign out failed:',e);if(btn){btn.disabled=false;btn.textContent='Sign out';}alert('Sign out failed. Check your connection and try again.');return;}
+  location.reload();
+ }
+ let watching=false;
+ function watchAccount(C){if(watching)return;watching=true;showAccount(C);C.addListener(()=>showAccount(C));}
+ if(looksSignedIn())loadClerk().then(watchAccount).catch(e=>console.warn('Clerk unavailable:',e));
+ const signedInAndShown=async()=>{const C=await clerkSignedIn();watchAccount(C);return C;};
+
+window.CatalogClerk={signedIn:signedInAndShown,onSignedIn:async fn=>onSignedIn(C=>{watchAccount(C);fn(C);}),token:async()=>{const C=await loadClerk();return C.session?C.session.getToken():null;},signOut:async()=>{try{const C=await loadClerk();await C.signOut();}catch(_){}hideAccount();},signOutAndReload:signOutEverywhere};
 })();

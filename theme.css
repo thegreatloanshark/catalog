@@ -528,3 +528,15 @@ main>.hero .source-status:not(:empty)::before{content:"!";display:inline-grid;pl
 .site-footer .footer-link:hover{color:var(--nb-ink);text-decoration:underline}
 /* Sign-in dialog (Clerk) */
 .auth-note{margin:10px 0 4px;color:var(--nb-muted,#4b5563);font-size:14px;line-height:1.5}
+/* Signed-in indicator with Sign out, in the header (added by clerk-signin.js) */
+.account-chip{display:flex;align-items:center;gap:8px;margin-left:12px;padding:4px 4px 4px 12px;border:1px solid var(--nb-line-2,#e5e7eb);border-radius:999px;background:#fff;font-size:12px;font-weight:600;color:var(--nb-ink,#111827);max-width:360px}
+.account-dot{width:8px;height:8px;border-radius:50%;background:#16a34a;flex:none}
+.account-email{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.account-signout{border:0;border-radius:999px;background:#111827;color:#fff;font-weight:700;font-size:12px;padding:6px 12px;cursor:pointer;flex:none}
+.account-signout:hover{background:#d80000}
+.account-signout:disabled{opacity:.6;cursor:wait}
+@media (max-width:760px){
+  .account-chip{position:absolute;right:10px;top:50%;transform:translateY(-50%);margin:0;padding:3px 3px 3px 8px}
+  .account-email{display:none}
+  .account-signout{padding:6px 10px}
+}
