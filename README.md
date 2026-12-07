@@ -154,6 +154,8 @@ insert into public.catalog_clerk_access (clerk_user_id, label, can_view_changes)
 values ('user_…', 'Name', false);   -- true to also open the full change log
 ```
 
+While a browser is signed in, the header of the catalog and Vehicle Loans pages shows the account's email and a **Sign out** button (on phones, just the button). Sign out ends the Clerk session and reloads the page, so nothing unlocked stays open. Clerk sessions otherwise last up to 7 days (Clerk setting).
+
 To remove access, set `active = false` on the row (or remove the user in Clerk). The Clerk instance is a development instance: it shows a "Development mode" badge and has usage limits. Move to a Clerk production instance (needs a custom domain) before wider use.
 
 ## Analytics
