@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"/>
 <link rel="stylesheet" href="./styles.css"/>
-<link rel="stylesheet" href="./theme.css?v=20261130d"/>
+<link rel="stylesheet" href="./theme.css?v=20261207-clerk"/>
 
 </head>
 <body>
@@ -60,11 +60,11 @@
 
 
 </main>
-<footer class="site-footer"><span>NoBroker Loans Catalog</span></footer>
+<footer class="site-footer"><span>NoBroker Loans Catalog</span><a class="footer-link" id="footer-changelog" href="#change-log">Change log</a></footer>
 <button class="download-fab hidden" id="download-fab" type="button">⇩ Download</button>
 <!-- Bank detail -->
 <div aria-hidden="true" class="overlay" id="detail-overlay"><section class="modal detail-modal"><button class="modal-close" data-close="detail-overlay">×</button><div id="detail-content"></div></section></div>
-<div aria-hidden="true" class="overlay" id="download-auth-overlay"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="download-auth-title" style="width:min(420px,94vw);padding:28px"><button class="modal-close" data-close="download-auth-overlay" type="button" aria-label="Close">×</button><h2 id="download-auth-title">Unlock download</h2><form id="download-auth-form"><label style="display:block;margin:16px 0">ID<input id="download-auth-id" type="text" autocomplete="username" required style="display:block;width:100%;margin-top:6px;padding:10px"></label><label style="display:block;margin:16px 0">Code<input id="download-auth-code" type="password" inputmode="numeric" autocomplete="current-password" required style="display:block;width:100%;margin-top:6px;padding:10px"></label><p id="download-auth-error" role="alert" style="color:#d80000;min-height:20px"></p><button class="primary-btn" id="download-auth-submit" type="submit" style="display:block;width:100%;background:#d80000;color:white;padding:12px">Unlock download</button></form></section></div>
+<div aria-hidden="true" class="overlay" id="download-auth-overlay"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="download-auth-title" style="width:min(420px,94vw);padding:28px"><button class="modal-close" data-close="download-auth-overlay" type="button" aria-label="Close">×</button><h2 id="download-auth-title">Sign in to download</h2><p class="auth-note">Sign in with your Clerk account. Only people added to the catalog can sign in.</p><p id="download-auth-error" role="alert" style="color:#d80000;min-height:20px"></p><button class="primary-btn" id="clerk-signin" type="button" style="display:block;width:100%;background:#d80000;color:white;padding:12px">Sign in</button></section></div>
 <!-- Download Studio -->
 <div aria-hidden="true" class="overlay studio-overlay" id="download-overlay"><section class="modal download-studio" style="width:min(680px,94vw);max-height:90dvh;display:flex;flex-direction:column;overflow:hidden"><button class="modal-close" data-close="download-overlay">×</button>
 <header class="studio-head"><div><p class="eyebrow">Download Studio</p><h2 id="download-title">Download catalog</h2><p class="muted" id="download-description">Compact payout conditions in a nine-column table.</p></div></header>
@@ -85,7 +85,8 @@
 </div>
 </section></div>
 <script src="./analytics.js?v=20261127cs" defer></script>
-<script src="./script.js?v=20261207-logos" defer></script>
+<script src="./clerk-signin.js?v=20261207" defer></script>
+<script src="./script.js?v=20261207-clerk" defer></script>
 <script src="./theme.js?v=20261127d" defer></script>
 
 </body>

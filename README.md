@@ -53,17 +53,17 @@ The Apps Script sync uses a secret key, which is not affected by these changes. 
 
 ## Catalog change log (changes since last download)
 
-After a visitor enters the download code, the download panel lists NoBroker catalog changes since that browser's last NoBroker PDF download: new banks, new products/codes, updated payout, cities, payment basis and conditions (old → new), and removals. The first time on a device it shows the last 30 days. Changed banks and codes are highlighted in the catalog for the rest of the visit. "Show" / "Show all changed banks" filters the catalog to them using comma search.
+After a visitor signs in, the download panel lists NoBroker catalog changes since that browser's last NoBroker PDF download: new banks, new products/codes, updated payout, cities, payment basis and conditions (old → new), and removals. The first time on a device it shows the last 30 days. Changed banks and codes are highlighted in the catalog for the rest of the visit. "Show" / "Show all changed banks" filters the catalog to them using comma search.
 
 - Source: `public.catalog_changes` in Supabase. A trigger on `catalog_products` fills it on every insert, update or delete, so every Apps Script sync is logged. Row moves alone (`sourceRow`) are not logged. The website never writes to it.
-- Read through `POST /api/catalog-changes` with the download ID/code (`api/catalog-changes.js`, server-side, same `CATALOG_SUPABASE_*` settings). Without a valid ID/code it returns 401. It collapses several edits to one product into a single net change, hides "Not to include in catalog" rows the same way `/api/catalog` does, and looks back at most 366 days.
+- Read through `POST /api/catalog-changes` with a Clerk session token (`api/catalog-changes.js`, server-side, same `CATALOG_SUPABASE_*` settings). Without a valid sign-in it returns 401. It collapses several edits to one product into a single net change, hides "Not to include in catalog" rows the same way `/api/catalog` does, and looks back at most 366 days.
 - The last-download time is kept in the browser (`localStorage` key `nb_last_catalog_download`) and set after a successful NoBroker PDF download.
 - 3rd Party and Vehicle Loans are files in this repository, not Supabase, so they have no change log.
 - Logging starts when the trigger is created. Earlier changes were not recorded anywhere.
 
-### Full change log and PDF (IDs with `can_view_changes`)
+### Full change log and PDF (accounts with `can_view_changes`)
 
-IDs whose row in `catalog_download_access` has `can_view_changes = true` (Shiv) see **Open full change log** in the download panel after signing in, or can go straight to `index.html#change-log`. The log view lists every entry, newest first, with period, type and comma search filters. Other IDs get 403 from these modes.
+Clerk accounts whose row in `catalog_clerk_access` has `can_view_changes = true` (Shivankur) see **Open full change log** in the download panel after signing in, or can go straight to `index.html#change-log`. The log view lists every entry, newest first, with period, type and comma search filters. Other accounts get 403 from these modes.
 
 - **Download PDF**: the server builds the PDF (`api/_lib/change-log-pdf.js`, `pdfkit`, DejaVu Sans in `api/_lib/fonts/`) straight from Supabase. The browser never builds it. It is AES-256 encrypted with a random owner password that is not kept, so PDF apps allow printing and copying but not editing, annotating or page changes.
 - Every PDF shows a **report ID** (`CL-<first entry>-<last entry>`) and a **fingerprint**, the SHA-256 hash of its last entry, which seals every entry before it. It also shows the result of a full chain check at the time it was made.
@@ -77,13 +77,7 @@ How the log is protected in Supabase (migration `catalog_changes_append_only_has
 - Entry numbers can skip when a sync transaction is aborted. The chain, not the numbering, shows that nothing is missing.
 - Limit: the Supabase project owner (database admin) could still drop the triggers. Keep owner access to the project restricted.
 
-To give an ID change-log access (run in the Supabase SQL editor, typing the real ID and code there, never in the repo):
-
-```sql
-insert into public.catalog_download_access (label, credential_sha256, can_view_changes)
-values ('Shiv', encode(sha256(convert_to('<ID>:<code>', 'UTF8')), 'hex'), true);
--- or, for an existing row:  update public.catalog_download_access set can_view_changes = true where label = '<label>';
-```
+Change-log access is the `can_view_changes` column of `catalog_clerk_access` (see Sign-in below).
 
 Run once in the Supabase SQL editor:
 
@@ -131,28 +125,36 @@ for each row execute function public.log_catalog_change();
 
 The Apps Script sync is unchanged. Its upsert fires this trigger for each new or changed product.
 
-## PDF download access
+## Sign-in (Clerk)
 
-The download ID/code is checked by `api/download-auth.js` on the server, against the table `public.catalog_download_access` in the catalog Supabase project. It uses the same `CATALOG_SUPABASE_URL` / `CATALOG_SUPABASE_SECRET_KEY` as `/api/catalog`. The browser only sends what the user typed. No credential or hash is shipped in the frontend.
+The catalog download and the change log open only after signing in with **Clerk** (Clerk app "NB Loans Catalog", instance `superb-drake-706.clerk.accounts.dev`). The old shared ID/code login was removed from the site and the API; the table `public.catalog_download_access` is kept but no longer read.
 
-The table stores SHA-256 of `<ID>:<code>` (ID trimmed, code exactly as typed). Never commit the value.
+- The site loads Clerk's script (`clerk-js` 5.128.3) only when **Sign in** is pressed. The publishable key in `script.js` is public by design.
+- The browser sends Clerk's short-lived session token. `api/_lib/clerk-session.js` checks it on the server: RS256 signature against Clerk's public keys (`/.well-known/jwks.json`, cached for an hour), issuer, expiry, and that it was issued on `nbloans-catalog*.vercel.app` or localhost. No Clerk secret key is needed, so nothing extra is set in Vercel.
+- The account must then have an active row in `public.catalog_clerk_access` (RLS on, readable only by `service_role`):
 
 ```sql
-create table if not exists public.catalog_download_access (
+create table public.catalog_clerk_access (
   id bigint generated always as identity primary key,
+  clerk_user_id text not null unique,
   label text not null,
-  credential_sha256 text not null check (credential_sha256 ~ '^[0-9a-f]{64}$'),
+  can_view_changes boolean not null default false,
   active boolean not null default true,
   created_at timestamptz not null default now()
 );
-alter table public.catalog_download_access enable row level security;
-revoke all on public.catalog_download_access from anon, authenticated;
-
-insert into public.catalog_download_access (label, credential_sha256)
-values ('PDF download', '<sha256 of ID:code>');
 ```
 
-To compute a value: `printf '%s' 'ID:code' | sha256sum`. The column `can_view_changes boolean not null default false` controls access to the full change log (see Catalog change log). To retire a credential, set `active = false`. Several active rows are allowed.
+To give someone access:
+
+1. Add them in the Clerk dashboard (Users → Create user, with their email). Sign-up is restricted, so nobody can create an account themselves.
+2. Run in the Supabase SQL editor, with their Clerk user ID (`user_…`):
+
+```sql
+insert into public.catalog_clerk_access (clerk_user_id, label, can_view_changes)
+values ('user_…', 'Name', false);   -- true to also open the full change log
+```
+
+To remove access, set `active = false` on the row (or remove the user in Clerk). The Clerk instance is a development instance: it shows a "Development mode" badge and has usage limits. Move to a Clerk production instance (needs a custom domain) before wider use.
 
 ## Analytics
 

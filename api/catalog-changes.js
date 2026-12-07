@@ -1,20 +1,20 @@
 'use strict';
-// POST /api/catalog-changes  { id, code, mode?, since?, days?, before? }
+// POST /api/catalog-changes  { clerkToken, mode?, since?, days?, before? }
 // Reads the Supabase change log (public.catalog_changes, filled by a trigger on catalog_products;
-// see README → Catalog change log). Needs a valid download ID/code. Read-only: never writes to Supabase.
+// see README → Catalog change log). Needs a Clerk session listed in catalog_clerk_access (see api/_lib/clerk-session.js). Read-only: never writes to Supabase.
 //
-//   mode "summary" (default, any download ID): net change per product since `since` (ISO time,
+//   mode "summary" (default, any signed-in account): net change per product since `since` (ISO time,
 //     default 30 days), hiding "Not to include in catalog" rows the same way /api/catalog does.
 //     -> { since, until, trackingSince, truncated, changes }
-//   mode "log" (only IDs with can_view_changes): every logged edit, newest first, `days` back
+//   mode "log" (only accounts with can_view_changes): every logged edit, newest first, `days` back
 //     (default 30, 0 = everything), 200 per page; pass `before` (the last entry's seq) for older ones.
 //     -> { since, trackingSince, entries, next }
-//   mode "pdf" (only IDs with can_view_changes): the log as a server-generated, edit-locked PDF, either
+//   mode "pdf" (only accounts with can_view_changes): the log as a server-generated, edit-locked PDF, either
 //     `days` back (0 = everything) or the exact entries `from`..`to` (to reproduce a report). -> application/pdf
-//   mode "verify" (only IDs with can_view_changes): { report: "CL-<from>-<to>", fingerprint } checked against
+//   mode "verify" (only accounts with can_view_changes): { report: "CL-<from>-<to>", fingerprint } checked against
 //     Supabase. -> { valid, reportId, from, to, entries, chainOk, reason }
 const { catalogSettings, catalogGet, sendJSON } = require('./_lib/catalog-supabase');
-const { readBody, credentialsFrom, checkCredential } = require('./_lib/catalog-access');
+const { readBody, authenticate } = require('./_lib/catalog-access');
 const { buildChangeLogPdf } = require('./_lib/change-log-pdf');
 
 const COLUMNS = ['institutionName', 'code', 'grossNet', 'productType', 'variant', 'payoutTimeline', 'applicableCities',
@@ -177,17 +177,17 @@ module.exports = async (req, res) => {
     res.setHeader('Allow', 'POST');
     return sendJSON(res, 405, { error: 'Method not allowed' });
   }
-  let body, cred;
-  try { body = await readBody(req); cred = credentialsFrom(body); } catch { return sendJSON(res, 400, { error: 'Invalid request.' }); }
-  if (!cred) return sendJSON(res, 401, { error: 'Sign in with the download ID and code.' });
+  let body;
+  try { body = await readBody(req); } catch { return sendJSON(res, 400, { error: 'Invalid request.' }); }
   const s = catalogSettings();
   if (!s) return sendJSON(res, 503, { error: 'Catalog service is not configured.' });
 
   try {
-    const access = await checkCredential(s, cred.id, cred.code);
-    if (!access.ok) return sendJSON(res, 401, { error: 'Incorrect ID or code.' });
+    const access = await authenticate(s, body);
+    if (!access) return sendJSON(res, 401, { error: 'Sign in first.' });
+    if (!access.ok) return sendJSON(res, 401, { error: 'Sign-in expired or not allowed. Sign in again.' });
     const mode = ['log', 'pdf', 'verify'].includes(body.mode) ? body.mode : 'summary';
-    if (mode !== 'summary' && !access.canViewChanges) return sendJSON(res, 403, { error: 'This ID cannot open the change log.' });
+    if (mode !== 'summary' && !access.canViewChanges) return sendJSON(res, 403, { error: 'This account cannot open the change log.' });
     const now = new Date();
     if (mode === 'pdf') return await pdf(s, body, now, res);
     if (mode === 'verify') return sendJSON(res, 200, await verify(s, body));
