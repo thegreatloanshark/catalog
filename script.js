@@ -362,32 +362,42 @@ function readPrintInputs(){readRichInputs();state.print={...state.print,preset:'
 function setPreset(name){const richText={...RICH_TEXT_DEFAULTS,...(state.print.richText||{})};state.print={...PRESETS[name],orientation:'landscape',preset:name,richText};savePrintSettings();syncPrintInputs();updateDownloadButton()}
 function resetRichTextSettings(){state.print.richText={...RICH_TEXT_DEFAULTS};savePrintSettings();syncRichInputs();updateDownloadButton()}
 function ensureDownloadAccessForm(){
- if(!document.getElementById("download-auth-form"))document.body.insertAdjacentHTML("beforeend","<div aria-hidden=\"true\" class=\"overlay\" id=\"download-auth-overlay\"><section class=\"modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"download-auth-title\" style=\"width:min(420px,94vw);padding:28px\"><button class=\"modal-close\" data-close=\"download-auth-overlay\" type=\"button\" aria-label=\"Close\">\u00d7</button><h2 id=\"download-auth-title\">Unlock download</h2><form id=\"download-auth-form\"><label style=\"display:block;margin:16px 0\">ID<input id=\"download-auth-id\" type=\"text\" autocomplete=\"username\" required style=\"display:block;width:100%;margin-top:6px;padding:10px\"></label><label style=\"display:block;margin:16px 0\">Code<input id=\"download-auth-code\" type=\"password\" inputmode=\"numeric\" autocomplete=\"current-password\" required style=\"display:block;width:100%;margin-top:6px;padding:10px\"></label><p id=\"download-auth-error\" role=\"alert\" style=\"color:#d80000;min-height:20px\"></p><button class=\"primary-btn\" id=\"download-auth-submit\" type=\"submit\" style=\"display:block;width:100%;background:#d80000;color:white;padding:12px\">Unlock download</button></form></section></div>");
+ if(!document.getElementById("download-auth-overlay"))document.body.insertAdjacentHTML("beforeend","<div aria-hidden=\"true\" class=\"overlay\" id=\"download-auth-overlay\"><section class=\"modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"download-auth-title\" style=\"width:min(420px,94vw);padding:28px\"><button class=\"modal-close\" data-close=\"download-auth-overlay\" type=\"button\" aria-label=\"Close\">\u00d7</button><h2 id=\"download-auth-title\">Sign in to download</h2><p class=\"auth-note\">Sign in with your Clerk account. Only people added to the catalog can sign in.</p><p id=\"download-auth-error\" role=\"alert\" style=\"color:#d80000;min-height:20px\"></p><button class=\"primary-btn\" id=\"clerk-signin\" type=\"button\" style=\"display:block;width:100%;background:#d80000;color:white;padding:12px\">Sign in</button></section></div>");
 }
 let downloadAuthorized=false;
 let pendingChangeLog=false; // set by the #change-log link: open the log after sign-in instead of the studio
-let accessSession=null; // {id, code, canViewChanges}: kept in memory for this visit only, never stored
-function requestDownloadAccess(){
- pendingChangeLog=false;$('#download-auth-title').textContent='Unlock download';$('#download-auth-submit').textContent='Unlock download';$('#download-auth-form').reset();$('#download-auth-error').textContent='';
- openOverlay('download-auth-overlay');$('#download-auth-id').focus();
-}
-async function verifyDownloadAccess(id,code){
- // The credential is checked on the server (api/download-auth.js); nothing about it is in this file.
- const response=await fetch('./api/download-auth',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({id,code})});
- if(response.ok){const j=await response.json().catch(()=>({}));accessSession={id,code,canViewChanges:j.canViewChanges===true};return true;}
- if(response.status===401||response.status===400)return false;
- throw new Error(`Verification unavailable (${response.status})`);
-}
-async function unlockDownload(e){
- e.preventDefault();const button=$('#download-auth-submit');button.disabled=true;$('#download-auth-error').textContent='';
+let accessSession=null; // {creds(), canViewChanges, via:'clerk'}: kept in memory for this visit only, never stored
+/* ---------- Sign-in: Clerk only ----------
+   The download and the change log open only for Clerk accounts listed in catalog_clerk_access (the old shared
+   ID/code login was removed). clerk-signin.js loads Clerk only when the Sign in button is used. The browser sends
+   Clerk's short-lived session token; api/_lib/clerk-session.js verifies it and checks catalog_clerk_access. */
+async function accessBody(extra){return{...(await accessSession.creds()),...extra};}
+async function signInWithClerk(){
+ const button=$('#clerk-signin');button.disabled=true;$('#download-auth-error').textContent='';
  try{
-  const ok=await verifyDownloadAccess($('#download-auth-id').value.trim(),$('#download-auth-code').value);
-  if(!ok){$('#download-auth-error').textContent='Incorrect ID or code.';$('#download-auth-code').value='';$('#download-auth-code').focus();return;}
-  downloadAuthorized=true;$('#download-auth-code').value='';closeOverlay('download-auth-overlay');
-  if(pendingChangeLog){if(accessSession&&accessSession.canViewChanges){pendingChangeLog=false;openChangeLog();return;}openOverlay('download-auth-overlay');downloadAuthorized=false;$('#download-auth-error').textContent='This ID cannot open the change log.';return;}
-  openDownloadStudio();
- }catch(error){$('#download-auth-error').textContent='Unable to verify right now. Check your connection and try again.';}
+  closeOverlay('download-auth-overlay');
+  let C;try{C=await CatalogClerk.signedIn();}catch(_){openOverlay('download-auth-overlay');$('#download-auth-error').textContent='Clerk sign-in did not finish. Try again.';return;}
+  openOverlay('download-auth-overlay');
+  const creds=async()=>({clerkToken:await C.session.getToken()});
+  const response=await fetch('./api/download-auth',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify(await creds())});
+  const j=await response.json().catch(()=>({}));
+  if(!response.ok){$('#download-auth-error').textContent=response.status===401?(j.error||'This account has no catalog access.'):'Unable to verify right now. Try again.';if(response.status===401)try{await C.signOut()}catch(_){}return;}
+  accessSession={creds,canViewChanges:j.canViewChanges===true,via:'clerk'};
+  finishSignIn();
+ }catch(_){$('#download-auth-error').textContent='Unable to verify right now. Check your connection and try again.';}
  finally{button.disabled=false;}
+}
+function requestDownloadAccess(){
+ pendingChangeLog=false;setSignInPurpose('download');$('#download-auth-error').textContent='';
+ openOverlay('download-auth-overlay');$('#clerk-signin').focus();
+}
+function setSignInPurpose(kind){
+ const log=kind==='log';$('#download-auth-title').textContent=log?'Sign in to open the change log':'Sign in to download';
+}
+function finishSignIn(){
+  downloadAuthorized=true;closeOverlay('download-auth-overlay');
+  if(pendingChangeLog){if(accessSession&&accessSession.canViewChanges){pendingChangeLog=false;openChangeLog();return;}openOverlay('download-auth-overlay');downloadAuthorized=false;$('#download-auth-error').textContent='This account cannot open the change log.';return;}
+  openDownloadStudio();
 }
 
 /* ---------- Catalog changes since the last download (NoBroker catalog) ----------
@@ -410,7 +420,7 @@ function describeChange(c){
 async function loadCatalogChanges(){
  const last=lastCatalogDownload();
  if(!accessSession)throw new Error('Sign in first');
- const r=await fetch('./api/catalog-changes',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({id:accessSession.id,code:accessSession.code,since:last||undefined})});
+ const r=await fetch('./api/catalog-changes',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify(await accessBody({since:last||undefined}))});
  const j=await r.json().catch(()=>({}));
  if(!r.ok){const e=new Error(j.error||`Change log unavailable (${r.status})`);e.setup=!!j.setup;throw e;}
  const records=mainRecords(),current=new Set(records.map(x=>x.institutionName));
@@ -469,7 +479,7 @@ async function showCatalogChanges(){
  catch(e){renderChangesCard(e.setup?'Change tracking is not set up in Supabase yet. See README → Catalog change log.':'Could not load changes right now.');}
 }
 
-/* ---------- Full change log (only IDs with can_view_changes in catalog_download_access) ---------- */
+/* ---------- Full change log (only Clerk accounts with can_view_changes in catalog_clerk_access) ---------- */
 const changeLog={entries:[],next:null,days:'30',type:'',q:'',loading:false,error:''};
 function ensureChangeLogView(){
  if($('#changelog-overlay'))return;
@@ -504,7 +514,7 @@ async function fetchChangeLog(reset){
  if(reset){changeLog.entries=[];changeLog.next=null;}
  renderChangeLog();
  try{
-  const r=await fetch('./api/catalog-changes',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({id:accessSession.id,code:accessSession.code,mode:'log',days:+changeLog.days,before:reset?undefined:changeLog.next||undefined})});
+  const r=await fetch('./api/catalog-changes',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify(await accessBody({mode:'log',days:+changeLog.days,before:reset?undefined:changeLog.next||undefined}))});
   const j=await r.json().catch(()=>({}));
   if(!r.ok)throw new Error(j.setup?'Change tracking is not set up in Supabase yet.':(j.error||`Change log unavailable (${r.status})`));
   changeLog.entries=changeLog.entries.concat(j.entries||[]);changeLog.next=j.next||null;changeLog.trackingSince=j.trackingSince;
@@ -547,7 +557,7 @@ function renderChangeLog(){
 async function changeLogPdf(body,button){
  const label=button.textContent;button.disabled=true;button.textContent='Preparing PDF…';
  try{
-  const r=await fetch('./api/catalog-changes',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({id:accessSession.id,code:accessSession.code,mode:'pdf',...body})});
+  const r=await fetch('./api/catalog-changes',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify(await accessBody({mode:'pdf',...body}))});
   if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.error||`PDF unavailable (${r.status})`);}
   const blob=await r.blob(),report=r.headers.get('X-Report-Id')||'report';
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`catalog-change-log-${report}.pdf`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},0);
@@ -558,7 +568,7 @@ function downloadChangeLogPdf(){if(accessSession)changeLogPdf({days:+changeLog.d
 async function verifyChangeLogPdf(ev){
  ev.preventDefault();const out=$('#changelog-verify-result'),btn=ev.target.querySelector('button');btn.disabled=true;out.className='';out.textContent='Checking against Supabase…';
  try{
-  const r=await fetch('./api/catalog-changes',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({id:accessSession.id,code:accessSession.code,mode:'verify',report:$('#changelog-verify-id').value,fingerprint:$('#changelog-verify-fp').value})});
+  const r=await fetch('./api/catalog-changes',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify(await accessBody({mode:'verify',report:$('#changelog-verify-id').value,fingerprint:$('#changelog-verify-fp').value}))});
   const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||`Unavailable (${r.status})`);
   if(j.valid){out.className='ok';out.innerHTML=`<b>Genuine.</b> ${esc(j.reportId)} matches the Supabase log (${j.entries} entr${j.entries===1?'y':'ies'}, #${j.from} to #${j.to}), and the log passes its hash check. If the copy you have shows anything different from the original, it was altered. <button type="button" class="secondary-btn" id="changelog-original">Download the original</button>`;
    $('#changelog-original').onclick=e=>changeLogPdf({from:j.from,to:j.to},e.target);}
@@ -783,8 +793,8 @@ async function switchCatalogView(view){
 function installEvents(){
   ensureDownloadAccessForm();
   $('#download-fab').onclick=requestDownloadAccess;
-  $('#download-auth-form').onsubmit=unlockDownload;
-  const changeLogLink=()=>{if((location.hash||'').toLowerCase()!=='#change-log')return;if(accessSession&&accessSession.canViewChanges)openChangeLog();else{requestDownloadAccess();pendingChangeLog=true;$('#download-auth-title').textContent='Open change log';$('#download-auth-submit').textContent='Open change log';}};
+  $('#clerk-signin').onclick=signInWithClerk;
+  const changeLogLink=()=>{if((location.hash||'').toLowerCase()!=='#change-log')return;if(accessSession&&accessSession.canViewChanges)openChangeLog();else{requestDownloadAccess();pendingChangeLog=true;setSignInPurpose('log');}};
   window.addEventListener('hashchange',changeLogLink);setTimeout(changeLogLink,0);
   $('#footer-changelog').onclick=e=>{e.preventDefault();if(location.hash.toLowerCase()!=='#change-log')history.replaceState(null,'','#change-log');changeLogLink();};
   $('#code-catalog-tab').onclick=()=>switchCatalogView('public');$('#payout-catalog-tab').onclick=()=>switchCatalogView('t1');$$('input[name="print-mode"]').forEach(el=>el.onchange=()=>updateDownloadButton());
