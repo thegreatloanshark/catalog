@@ -376,7 +376,14 @@ async function signInWithClerk(){
  const button=$('#clerk-signin');button.disabled=true;$('#download-auth-error').textContent='';
  try{
   closeOverlay('download-auth-overlay');
-  let C;try{C=await CatalogClerk.signedIn();}catch(_){openOverlay('download-auth-overlay');$('#download-auth-error').textContent='Clerk sign-in did not finish. Try again.';return;}
+  let C;try{C=await CatalogClerk.signedIn();}catch(err){
+   openOverlay('download-auth-overlay');
+   if(String(err&&err.message)!=='closed'){console.error('Clerk failed to load:',err);$('#download-auth-error').textContent='Sign-in could not load. Check your connection and try again.';return;}
+   $('#download-auth-error').textContent='Sign-in was closed before it finished. Press Sign in to try again.';
+   // If Clerk still completes the sign-in (e.g. its window was only re-rendering), carry on automatically.
+   CatalogClerk.onSignedIn(()=>{if($('#download-auth-overlay').getAttribute('aria-hidden')==='false'&&!accessSession)signInWithClerk();}).catch(()=>{});
+   return;
+  }
   openOverlay('download-auth-overlay');
   const creds=async()=>({clerkToken:await C.session.getToken()});
   const response=await fetch('./api/download-auth',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify(await creds())});
