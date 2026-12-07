@@ -8,7 +8,7 @@ const images=new Map(),logos=new Map(),books=new WeakMap();
 function cell(name){return manifest.aliases?.[key(name)]?manifest.cells[manifest.aliases[key(name)]]:null;}
 function image(url){if(!images.has(url))images.set(url,new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(new Error('Unable to load catalog asset: '+url));img.src=url;}).catch(e=>{images.delete(url);throw e;}));return images.get(url);}
 function spriteStyle(name,width=36){const c=cell(name);if(!c)return '';const s=width/c.cellW;return `display:block;margin:auto;width:${width}px;height:${c.cellH*s}px;background-image:url('${c.sheet}');background-repeat:no-repeat;background-size:${c.width*s}px ${c.height*s}px;background-position:${-c.col*c.cellW*s}px ${-c.row*c.cellH*s}px;`;}
-async function logo(name){const c=cell(name);if(!c)return null;const id=c.sheet+':'+c.col+':'+c.row;if(!logos.has(id))logos.set(id,(async()=>{const img=await image(c.sheet),canvas=document.createElement('canvas');canvas.width=c.cellW;canvas.height=c.cellH;canvas.getContext('2d').drawImage(img,c.col*c.cellW,c.row*c.cellH,c.cellW,c.cellH,0,0,c.cellW,c.cellH);return canvas.toDataURL('image/png');})().catch(e=>{logos.delete(id);throw e;}));return logos.get(id);}
+async function logo(name){const c=cell(name);if(!c)return null;const id=c.sheet+':'+c.col+':'+c.row;if(!logos.has(id))logos.set(id,(async()=>{const img=await image(c.sheet+'?v='+manifest.version),fx=(img.naturalWidth||c.width)/c.width,fy=(img.naturalHeight||c.height)/c.height;if(Math.abs(fx-1)>.01||Math.abs(fy-1)>.01)console.warn('Logo sheet '+c.sheet+' loaded at '+img.naturalWidth+'x'+img.naturalHeight+' instead of '+c.width+'x'+c.height+'; scaling crops.');const canvas=document.createElement('canvas');canvas.width=c.cellW;canvas.height=c.cellH;const ctx=canvas.getContext('2d');ctx.drawImage(img,c.col*c.cellW*fx,c.row*c.cellH*fy,c.cellW*fx,c.cellH*fy,0,0,c.cellW,c.cellH);const px=ctx.getImageData(0,0,c.cellW,c.cellH).data;let ink=0;for(let k=3;k<px.length;k+=16)if(px[k]>24&&++ink>40)break;if(ink<=40)throw new Error('Blank logo crop for '+name);return canvas.toDataURL('image/png');})().catch(e=>{logos.delete(id);throw e;}));return logos.get(id);}
 function period(date=new Date()){return {code:new Intl.DateTimeFormat('en-US',{month:'short',year:'2-digit',timeZone:'Asia/Kolkata'}).format(date).replace(/[^a-z0-9]/gi,'').toUpperCase(),label:new Intl.DateTimeFormat('en-US',{month:'long',year:'numeric',timeZone:'Asia/Kolkata'}).format(date).toUpperCase()};}
 function filename(kind,date=new Date()){const prefix={main:'Master Catalog',finwizz:'3P Catalog',vehicle:'3P | Vehicle Loans Catalog'}[kind];if(!prefix)throw new Error('Unknown catalog type');return `${prefix} ${period(date).code}.pdf`;}
 let fontPromise;
@@ -365,14 +365,16 @@ function ensureDownloadAccessForm(){
  if(!document.getElementById("download-auth-form"))document.body.insertAdjacentHTML("beforeend","<div aria-hidden=\"true\" class=\"overlay\" id=\"download-auth-overlay\"><section class=\"modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"download-auth-title\" style=\"width:min(420px,94vw);padding:28px\"><button class=\"modal-close\" data-close=\"download-auth-overlay\" type=\"button\" aria-label=\"Close\">\u00d7</button><h2 id=\"download-auth-title\">Unlock download</h2><form id=\"download-auth-form\"><label style=\"display:block;margin:16px 0\">ID<input id=\"download-auth-id\" type=\"text\" autocomplete=\"username\" required style=\"display:block;width:100%;margin-top:6px;padding:10px\"></label><label style=\"display:block;margin:16px 0\">Code<input id=\"download-auth-code\" type=\"password\" inputmode=\"numeric\" autocomplete=\"current-password\" required style=\"display:block;width:100%;margin-top:6px;padding:10px\"></label><p id=\"download-auth-error\" role=\"alert\" style=\"color:#d80000;min-height:20px\"></p><button class=\"primary-btn\" id=\"download-auth-submit\" type=\"submit\" style=\"display:block;width:100%;background:#d80000;color:white;padding:12px\">Unlock download</button></form></section></div>");
 }
 let downloadAuthorized=false;
+let pendingChangeLog=false; // set by the #change-log link: open the log after sign-in instead of the studio
+let accessSession=null; // {id, code, canViewChanges}: kept in memory for this visit only, never stored
 function requestDownloadAccess(){
- $('#download-auth-form').reset();$('#download-auth-error').textContent='';
+ pendingChangeLog=false;$('#download-auth-title').textContent='Unlock download';$('#download-auth-form').reset();$('#download-auth-error').textContent='';
  openOverlay('download-auth-overlay');$('#download-auth-id').focus();
 }
 async function verifyDownloadAccess(id,code){
  // The credential is checked on the server (api/download-auth.js); nothing about it is in this file.
  const response=await fetch('./api/download-auth',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({id,code})});
- if(response.ok)return true;
+ if(response.ok){const j=await response.json().catch(()=>({}));accessSession={id,code,canViewChanges:j.canViewChanges===true};return true;}
  if(response.status===401||response.status===400)return false;
  throw new Error(`Verification unavailable (${response.status})`);
 }
@@ -381,7 +383,9 @@ async function unlockDownload(e){
  try{
   const ok=await verifyDownloadAccess($('#download-auth-id').value.trim(),$('#download-auth-code').value);
   if(!ok){$('#download-auth-error').textContent='Incorrect ID or code.';$('#download-auth-code').value='';$('#download-auth-code').focus();return;}
-  downloadAuthorized=true;$('#download-auth-code').value='';closeOverlay('download-auth-overlay');openDownloadStudio();
+  downloadAuthorized=true;$('#download-auth-code').value='';closeOverlay('download-auth-overlay');
+  if(pendingChangeLog){pendingChangeLog=false;if(accessSession&&accessSession.canViewChanges){openChangeLog();return;}}
+  openDownloadStudio();
  }catch(error){$('#download-auth-error').textContent='Unable to verify right now. Check your connection and try again.';}
  finally{button.disabled=false;}
 }
@@ -405,8 +409,8 @@ function describeChange(c){
 }
 async function loadCatalogChanges(){
  const last=lastCatalogDownload();
- const url='./api/catalog-changes'+(last?`?since=${encodeURIComponent(last)}`:'');
- const r=await fetch(url,{cache:'no-store'});
+ if(!accessSession)throw new Error('Sign in first');
+ const r=await fetch('./api/catalog-changes',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({id:accessSession.id,code:accessSession.code,since:last||undefined})});
  const j=await r.json().catch(()=>({}));
  if(!r.ok){const e=new Error(j.error||`Change log unavailable (${r.status})`);e.setup=!!j.setup;throw e;}
  const records=mainRecords(),current=new Set(records.map(x=>x.institutionName));
@@ -422,6 +426,11 @@ async function loadCatalogChanges(){
 }
 function renderChangesCard(statusText){
  const card=$('#changes-card');if(!card)return;
+ renderChangesCardInner(statusText);
+ if(accessSession&&accessSession.canViewChanges&&card.innerHTML){card.insertAdjacentHTML('beforeend','<button type="button" class="chg-open-log secondary-btn">Open full change log</button>');card.querySelector('.chg-open-log').onclick=openChangeLog;}
+}
+function renderChangesCardInner(statusText){
+ const card=$('#changes-card');
  if(state.downloadSource==='finwizz'){card.innerHTML='<h3>Changes since your last download</h3><p class="muted">Change tracking covers the NoBroker catalog, which syncs from the BA team sheet through Supabase. 3rd Party data is a file in the site, so it has no change log.</p>';return;}
  if(statusText){card.innerHTML=`<h3>Changes since your last download</h3><p class="muted">${esc(statusText)}</p>`;return;}
  const c=catalogChanges;if(!c)return;
@@ -458,6 +467,104 @@ async function showCatalogChanges(){
  renderChangesCard('Checking the change log…');
  try{await loadCatalogChanges();renderChangesCard();renderCatalog();}
  catch(e){renderChangesCard(e.setup?'Change tracking is not set up in Supabase yet. See README → Catalog change log.':'Could not load changes right now.');}
+}
+
+/* ---------- Full change log (only IDs with can_view_changes in catalog_download_access) ---------- */
+const changeLog={entries:[],next:null,days:'30',type:'',q:'',loading:false,error:''};
+function ensureChangeLogView(){
+ if($('#changelog-overlay'))return;
+ document.body.insertAdjacentHTML('beforeend',`<div aria-hidden="true" class="overlay" id="changelog-overlay"><section class="modal changelog-modal" role="dialog" aria-modal="true" aria-labelledby="changelog-title" data-cs-mask data-hj-suppress><button class="modal-close" data-close="changelog-overlay" type="button" aria-label="Close">×</button>
+<header class="changelog-head"><p class="eyebrow">Supabase change log</p><h2 id="changelog-title">Catalog change log</h2><p class="muted" id="changelog-sub">Every change the BA team sheet sync made to the NoBroker catalog.</p></header>
+<div class="changelog-tools"><label><span>Period</span><select id="changelog-days"><option value="1">Last 24 hours</option><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="0">Everything</option></select></label>
+<label><span>Type</span><select id="changelog-type"><option value="">All changes</option><option value="added">New rows</option><option value="updated">Edits</option><option value="removed">Removed rows</option></select></label>
+<label class="grow"><span>Search</span><input id="changelog-q" type="search" autocomplete="off" placeholder="Bank, code, field · commas for several"></label>
+<button type="button" class="secondary-btn" id="changelog-pdf">Download PDF</button></div><p class="changelog-proof">The PDF is generated by the server straight from the Supabase log, which is append-only and hash-chained, and it is locked against editing. Each PDF has a report ID and fingerprint that can be checked here.</p>
+<p class="changelog-count" id="changelog-count" aria-live="polite"></p><div class="changelog-list" id="changelog-list"></div>
+<button type="button" class="secondary-btn changelog-more" id="changelog-more" hidden>Load older changes</button>
+<details class="changelog-verify"><summary>Verify a PDF</summary><form id="changelog-verify-form"><label><span>Report ID</span><input id="changelog-verify-id" autocomplete="off" placeholder="CL-12-340" required></label><label class="grow"><span>Fingerprint</span><input id="changelog-verify-fp" autocomplete="off" spellcheck="false" placeholder="64 characters, printed on the PDF" required></label><button type="submit" class="secondary-btn">Verify</button></form><div id="changelog-verify-result" aria-live="polite"></div></details></section></div>`);
+ const ov=$('#changelog-overlay');
+ ov.querySelector('[data-close]').onclick=()=>closeOverlay('changelog-overlay');
+ ov.onclick=e=>{if(e.target===ov)closeOverlay('changelog-overlay');};
+ $('#changelog-days').onchange=e=>{changeLog.days=e.target.value;fetchChangeLog(true);};
+ $('#changelog-type').onchange=e=>{changeLog.type=e.target.value;renderChangeLog();};
+ $('#changelog-q').oninput=e=>{changeLog.q=e.target.value;renderChangeLog();};
+ $('#changelog-more').onclick=()=>fetchChangeLog(false);
+ $('#changelog-pdf').onclick=downloadChangeLogPdf;$('#changelog-verify-form').onsubmit=verifyChangeLogPdf;
+}
+function openChangeLog(){
+ if(!accessSession||!accessSession.canViewChanges)return;
+ ensureChangeLogView();
+ if(state.downloadSource)closeOverlay('download-overlay');
+ openOverlay('changelog-overlay');
+ fetchChangeLog(true);
+}
+async function fetchChangeLog(reset){
+ if(changeLog.loading||!accessSession)return;
+ changeLog.loading=true;changeLog.error='';
+ if(reset){changeLog.entries=[];changeLog.next=null;}
+ renderChangeLog();
+ try{
+  const r=await fetch('./api/catalog-changes',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({id:accessSession.id,code:accessSession.code,mode:'log',days:+changeLog.days,before:reset?undefined:changeLog.next||undefined})});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(j.setup?'Change tracking is not set up in Supabase yet.':(j.error||`Change log unavailable (${r.status})`));
+  changeLog.entries=changeLog.entries.concat(j.entries||[]);changeLog.next=j.next||null;changeLog.trackingSince=j.trackingSince;
+ }catch(e){changeLog.error=e.message||'Could not load the change log.';}
+ finally{changeLog.loading=false;renderChangeLog();}
+}
+function changeLogVisible(){
+ const terms=changeLog.q.split(',').map(t=>t.trim().toLowerCase()).filter(Boolean);
+ return changeLog.entries.filter(e=>{
+  if(changeLog.type&&e.type!==changeLog.type)return false;
+  if(!terms.length)return true;
+  const hay=[e.bank,e.product,e.variant,e.code,e.was&&e.was.bank,e.was&&e.was.code,...(e.fields||[]).flatMap(f=>[CHANGE_FIELD_LABELS[f.field]||f.field,f.before,f.after])].join(' ').toLowerCase();
+  return terms.some(t=>hay.includes(t));
+ });
+}
+function logVal(v){const t=String(v??'').trim();return t?esc(t):'<i>blank</i>';}
+function renderChangeLog(){
+ const list=$('#changelog-list');if(!list)return;
+ const rows=changeLogVisible(),count=$('#changelog-count'),more=$('#changelog-more');
+ const tracking=changeLog.trackingSince?` Logging started ${fmtChangeDate(changeLog.trackingSince)}.`:' Nothing has been logged yet.';
+ count.textContent=changeLog.loading&&!changeLog.entries.length?'Loading…':`${rows.length} of ${changeLog.entries.length} loaded change${changeLog.entries.length===1?'':'s'}${changeLog.next?' (more available)':''}.${tracking}`;
+ more.hidden=!changeLog.next;more.disabled=changeLog.loading;
+ if(changeLog.error){list.innerHTML=`<p class="changelog-empty">${esc(changeLog.error)}</p>`;return;}
+ if(!rows.length){list.innerHTML=changeLog.loading?'':'<p class="changelog-empty">No changes in this period.</p>';return;}
+ let day='',html='';
+ rows.forEach(e=>{
+  const d=new Date(e.at),dayKey=d.toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
+  if(dayKey!==day){day=dayKey;html+=`<h4 class="changelog-day">${esc(dayKey)}</h4>`;}
+  const time=d.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});
+  const tag={added:'New row',updated:'Edited',removed:'Removed'}[e.type];
+  const what=esc([e.product,e.variant].filter(Boolean).join(' · '))+(e.code?` <code>${esc(e.code)}</code>`:'');
+  const was=e.was?`<p class="changelog-was">Was: ${esc([e.was.bank,e.was.product,e.was.variant].filter(Boolean).join(' · '))}${e.was.code?` <code>${esc(e.was.code)}</code>`:''}</p>`:'';
+  let detail='';
+  if(e.type==='updated')detail=`<dl class="changelog-fields">${e.fields.map(f=>`<dt>${esc(CHANGE_FIELD_LABELS[f.field]||f.field)}</dt><dd><span class="old">${logVal(f.before)}</span><span class="arrow">→</span><span class="new">${logVal(f.after)}</span></dd>`).join('')}</dl>`;
+  else{const r=e.row||{};detail=`<dl class="changelog-fields">${['payoutT1','applicableCities','paymentType','conditions'].filter(k=>String(r[k]??'').trim()).map(k=>`<dt>${esc(CHANGE_FIELD_LABELS[k])}</dt><dd>${logVal(r[k])}</dd>`).join('')}</dl>`;}
+  html+=`<article class="changelog-entry chg-${e.type}"><div class="changelog-entry-head"><span class="chg-tag ${e.type==='added'?'new':e.type==='removed'?'rem':'upd'}">${tag}</span><b>${esc(e.bank||'—')}</b><span class="changelog-what">${what}</span>${e.hidden?'<span class="changelog-hidden">Not in catalog</span>':''}<time datetime="${esc(e.at)}">${esc(time)}</time></div>${was}${detail}</article>`;
+ });
+ list.innerHTML=html;
+}
+async function changeLogPdf(body,button){
+ const label=button.textContent;button.disabled=true;button.textContent='Preparing PDF…';
+ try{
+  const r=await fetch('./api/catalog-changes',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({id:accessSession.id,code:accessSession.code,mode:'pdf',...body})});
+  if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.error||`PDF unavailable (${r.status})`);}
+  const blob=await r.blob(),report=r.headers.get('X-Report-Id')||'report';
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`catalog-change-log-${report}.pdf`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},0);
+ }catch(e){alert(e.message||'Could not create the PDF.');}
+ finally{button.disabled=false;button.textContent=label;}
+}
+function downloadChangeLogPdf(){if(accessSession)changeLogPdf({days:+changeLog.days},$('#changelog-pdf'));}
+async function verifyChangeLogPdf(ev){
+ ev.preventDefault();const out=$('#changelog-verify-result'),btn=ev.target.querySelector('button');btn.disabled=true;out.className='';out.textContent='Checking against Supabase…';
+ try{
+  const r=await fetch('./api/catalog-changes',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({id:accessSession.id,code:accessSession.code,mode:'verify',report:$('#changelog-verify-id').value,fingerprint:$('#changelog-verify-fp').value})});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||`Unavailable (${r.status})`);
+  if(j.valid){out.className='ok';out.innerHTML=`<b>Genuine.</b> ${esc(j.reportId)} matches the Supabase log (${j.entries} entr${j.entries===1?'y':'ies'}, #${j.from} to #${j.to}), and the log passes its hash check. If the copy you have shows anything different from the original, it was altered. <button type="button" class="secondary-btn" id="changelog-original">Download the original</button>`;
+   $('#changelog-original').onclick=e=>changeLogPdf({from:j.from,to:j.to},e.target);}
+  else{out.className='bad';out.innerHTML=`<b>Not verified.</b> ${esc(j.reason||'')}`;}
+ }catch(e){out.className='bad';out.textContent=e.message||'Could not verify right now.';}
+ finally{btn.disabled=false;}
 }
 
 function openDownloadStudio(){
@@ -677,6 +784,8 @@ function installEvents(){
   ensureDownloadAccessForm();
   $('#download-fab').onclick=requestDownloadAccess;
   $('#download-auth-form').onsubmit=unlockDownload;
+  const changeLogLink=()=>{if((location.hash||'').toLowerCase()!=='#change-log')return;if(accessSession&&accessSession.canViewChanges)openChangeLog();else{requestDownloadAccess();pendingChangeLog=true;$('#download-auth-title').textContent='Open change log';}};
+  window.addEventListener('hashchange',changeLogLink);setTimeout(changeLogLink,0);
   $('#code-catalog-tab').onclick=()=>switchCatalogView('public');$('#payout-catalog-tab').onclick=()=>switchCatalogView('t1');$$('input[name="print-mode"]').forEach(el=>el.onchange=()=>updateDownloadButton());
   $('#search-input').oninput=e=>{state.search=e.target.value;renderAll()};
   $('#search-clear').onclick=()=>{$('#search-input').value='';state.search='';renderAll()};

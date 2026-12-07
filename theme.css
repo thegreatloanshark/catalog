@@ -457,6 +457,64 @@ main>.hero .source-status:not(:empty)::before{content:"!";display:inline-grid;pl
 .grid-card .chg-badge{margin:4px auto 0}
 #catalog .code-group-code.chg-code{outline:2px solid #f0a11a;outline-offset:1px}
 
+/* Full change log (IDs with change-log access) */
+.chg-open-log{display:block;width:100%;margin:10px 0 0;height:38px;border-radius:10px!important;border:1px solid var(--nb-ink)!important;background:var(--nb-ink)!important;color:#fff!important;font-weight:700!important;font-size:13px;cursor:pointer}
+.changelog-modal{width:min(920px,96vw);max-height:92dvh;display:flex;flex-direction:column;overflow:hidden;padding:24px 24px 16px}
+.changelog-head h2{margin:2px 0 4px}
+.changelog-head .muted{margin:0}
+.changelog-tools{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin:16px 0 8px}
+.changelog-tools label{display:grid;gap:4px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--nb-muted)}
+.changelog-tools label.grow{flex:1 1 220px}
+.changelog-tools select,.changelog-tools input{height:38px;padding:0 10px;border:1px solid var(--nb-line-2);border-radius:10px;background:#fff;font:500 13px Inter,system-ui,sans-serif;color:var(--nb-ink);text-transform:none;letter-spacing:0}
+.changelog-tools .secondary-btn,.changelog-more{height:38px;padding:0 14px;border-radius:10px!important;border:1px solid var(--nb-line-2)!important;background:#fff!important;font-weight:700!important;font-size:12.5px;cursor:pointer}
+.changelog-count{margin:0 0 8px;font-size:12px;color:var(--nb-muted)}
+.changelog-list{flex:1 1 auto;min-height:120px;overflow:auto;border:1px solid var(--nb-line);border-radius:12px;padding:0 14px 10px}
+.changelog-empty{margin:24px 0;text-align:center;color:var(--nb-muted)}
+.changelog-day{position:sticky;top:0;z-index:1;margin:0 -14px;padding:10px 14px 6px;background:var(--nb-surface);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--nb-muted);border-bottom:1px solid var(--nb-line)}
+.changelog-entry{padding:10px 0 10px 12px;border-bottom:1px solid var(--nb-line);border-left:3px solid var(--nb-line-2);margin-top:8px}
+.changelog-entry.chg-added{border-left-color:#2fb36b}
+.changelog-entry.chg-updated{border-left-color:#f0a11a}
+.changelog-entry.chg-removed{border-left-color:var(--nb-red)}
+.changelog-entry-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:13px}
+.changelog-what{color:var(--nb-ink-2)}
+.changelog-what code,.changelog-was code{font-size:10.5px;background:var(--nb-bg);border:1px solid var(--nb-line);border-radius:6px;padding:1px 5px}
+.changelog-hidden{font-size:10px;font-weight:700;color:var(--nb-muted);border:1px dashed var(--nb-line-2);border-radius:999px;padding:1px 7px}
+.changelog-entry-head time{margin-left:auto;font-size:12px;color:var(--nb-muted)}
+.changelog-was{margin:4px 0 0;font-size:12px;color:var(--nb-muted)}
+.changelog-fields{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;margin:8px 0 0;font-size:12.5px}
+.changelog-fields dt{font-weight:700;color:var(--nb-ink-2)}
+.changelog-fields dd{margin:0;overflow-wrap:anywhere;white-space:pre-line}
+.changelog-fields .old{background:#fff1f1;color:#8a1010;text-decoration:line-through;text-decoration-color:rgba(138,16,16,.4);border-radius:4px;padding:0 3px}
+.changelog-fields .new{background:#e8f8ee;color:#0b5a2b;border-radius:4px;padding:0 3px}
+.changelog-fields .arrow{color:var(--nb-muted);margin:0 6px}
+.changelog-fields i{color:var(--nb-muted)}
+.changelog-more{align-self:center;flex:none;margin-top:10px}
+.changelog-proof{margin:0 0 8px;font-size:11.5px;color:var(--nb-muted)}
+.changelog-verify{flex:none;margin-top:12px;border-top:1px solid var(--nb-line);padding-top:10px;font-size:13px}
+.changelog-verify summary{cursor:pointer;font-weight:700;color:var(--nb-ink-2)}
+.changelog-verify form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin:10px 0 6px}
+.changelog-verify label{display:grid;gap:4px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--nb-muted)}
+.changelog-verify label.grow{flex:1 1 260px}
+.changelog-verify input{height:38px;padding:0 10px;border:1px solid var(--nb-line-2);border-radius:10px;font:500 13px Inter,system-ui,sans-serif;text-transform:none;letter-spacing:0}
+.changelog-verify .secondary-btn{height:38px;padding:0 14px;border-radius:10px!important;border:1px solid var(--nb-line-2)!important;background:#fff!important;font-weight:700!important;font-size:12.5px;cursor:pointer}
+#changelog-verify-result{font-size:12.5px;line-height:1.5}
+#changelog-verify-result.ok{color:#0b5a2b;background:#e8f8ee;border:1px solid #bfe9cf;border-radius:10px;padding:10px 12px}
+#changelog-verify-result.bad{color:#8a1010;background:#fff1f1;border:1px solid #ffd0d0;border-radius:10px;padding:10px 12px}
+#changelog-verify-result .secondary-btn{display:inline-block;margin-left:6px;height:32px}
+@media (max-width:640px){
+  .changelog-modal{display:block;overflow:auto;-webkit-overflow-scrolling:touch;padding:18px 14px 16px}
+  .changelog-head .muted{display:none}
+  .changelog-tools{margin-top:12px}
+  .changelog-list{overflow:visible;min-height:0}
+  .changelog-more{display:block;flex:none;width:100%;height:44px;margin-top:12px}
+  .changelog-more[hidden]{display:none}
+  .changelog-tools label:not(.grow){flex:1 1 40%}
+  .changelog-tools .secondary-btn{flex:1 1 100%}
+  .changelog-fields{grid-template-columns:1fr;gap:2px}
+  .changelog-fields dd{margin-bottom:6px}
+  .changelog-entry-head time{margin-left:0;width:100%}
+}
+
 /* Download panel on narrow screens: styles.css splits it 46% / 54% for a preview pane that no longer
    exists, which left a large empty area. Let the options fill the space above the buttons. */
 @media (max-width:900px){

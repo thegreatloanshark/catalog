@@ -1,0 +1,5 @@
+{
+  "functions": {
+    "api/catalog-changes.js": { "includeFiles": "api/_lib/fonts/**" }
+  }
+}
