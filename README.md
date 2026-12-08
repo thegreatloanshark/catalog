@@ -158,6 +158,12 @@ While a browser is signed in, the header of the catalog and Vehicle Loans pages 
 
 To remove access, set `active = false` on the row (or remove the user in Clerk). The Clerk instance is a development instance: it shows a "Development mode" badge and has usage limits. Move to a Clerk production instance (needs a custom domain) before wider use.
 
+## Inspect deterrent
+
+`deter.js` is loaded on every page (catalog, Vehicle Loans, Refer & Earn, referral tools). It blocks the right-click menu, F12, Ctrl/Cmd+Shift+I/J/C/K, Cmd+Option+I/J/C/U, Ctrl/Cmd+U (view source), Ctrl/Cmd+S and image dragging, shows a short "Inspecting this page is disabled." notice, and prints a warning in the console. Right-click and shortcuts still work inside text boxes, so copy and paste keep working.
+
+It is a deterrent only: the browser menu or turning JavaScript off still reaches the developer tools. Real protection stays on the server (Clerk sign-in, API checks), and no secrets are in the page. Add `<script src="…/deter.js?v=…"></script>` to the `<head>` of any new page.
+
 ## Analytics
 
 `analytics.js` runs on every page: catalog, Vehicle Loans, Refer & Earn and the referral tools. It loads the **Google Tag Manager** container `GTM-W3NJTTWH`, **only after the visitor accepts the consent banner**. Declining, or never answering, loads nothing and sets no analytics cookies. The choice is stored in the browser (`nb_analytics_consent`), and "Cookie settings" in the footer reopens the banner (on phones, at the end of the page). Advertising consent is always denied. Add `?analytics_debug=1` to a URL to log events in the console.
