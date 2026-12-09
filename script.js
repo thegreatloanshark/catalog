@@ -249,7 +249,7 @@ function visibleRecords(){
     return true;
   });
 }
-function groupBanks(records){const map=new Map();records.forEach(r=>{if(!map.has(r.institutionName))map.set(r.institutionName,[]);map.get(r.institutionName).push(r)});return [...map.entries()].map(([name,recs])=>({name,records:recs.sort((a,b)=>String(a.productGroup||a.productType||'').localeCompare(String(b.productGroup||b.productType||''))||String(a.variant||'').localeCompare(String(b.variant||'')))})).sort((a,b)=>a.name.localeCompare(b.name));}
+function groupBanks(records){const map=new Map();records.forEach(r=>{if(!map.has(r.institutionName))map.set(r.institutionName,[]);map.get(r.institutionName).push(r)});return [...map.entries()].map(([name,recs])=>({name,records:recs.sort((a,b)=>String(a.productGroup||a.productType||'').localeCompare(String(b.productGroup||b.productType||''))||String(a.variant||'').localeCompare(String(b.variant||'')))})).sort((a,b)=>azCompare(a.name,b.name));}
 function sharedFieldInfo(recs,key){const counts=new Map();recs.forEach(r=>{if(meaningful(r[key])){const v=String(r[key]).trim();counts.set(v,(counts.get(v)||0)+1)}});const shared=[...counts.entries()].filter(([,n])=>n>1||(recs.length===1&&n===1)).map(([v])=>v);const per=new Map();recs.forEach(r=>{if(meaningful(r[key])){const v=String(r[key]).trim();if(!shared.includes(v))per.set(r.id,v)}});return {shared,per};}
 function conditionInfo(recs){return sharedFieldInfo(recs,'conditions')}
 function loginInfo(recs){return sharedFieldInfo(recs,'loginProcess')}
@@ -369,8 +369,10 @@ function recordsForPdfDownload(){return state.downloadSource==='finwizz'?selecte
 
 function hasDownloadRecords(){return selectedRecordsForDownload().length>0||selectedFinwizzRecordsForDownload().length>0;}
 function sequenceCounts(recs){const map={};groupDownloadEntries(recs).forEach(e=>map[e.sequenceKey]=(map[e.sequenceKey]||0)+1);return map;}
-function groupDownloadEntries(recs){const by=new Map();recs.forEach(r=>{const cls=r.institutionClass||'NBFC',key=`${cls}|${isUpcoming(r)?'MIS':r.paymentType}`;const id=`${key}|${r.institutionName}`;if(!by.has(id))by.set(id,{institution:r.institutionName,sequenceKey:key,records:[]});by.get(id).records.push(r)});return [...by.values()];}
-function orderedEntries(recs){const rank=new Map(state.sequence.map((k,i)=>[k,i]));return groupDownloadEntries(recs).sort((a,b)=>(rank.get(a.sequenceKey)??99)-(rank.get(b.sequenceKey)??99)||a.institution.localeCompare(b.institution));}
+const AZ=new Intl.Collator('en',{sensitivity:'base',numeric:true,ignorePunctuation:true});function azCompare(a,b){return AZ.compare(String(a||'').trim(),String(b||'').trim());}
+function sectionKey(r){return `${institutionClassOf(r)}|${isUpcoming(r)?'MIS':(/spot/i.test(r.paymentType||'')?'Spot':'MIS')}`;}
+function groupDownloadEntries(recs){const by=new Map();recs.forEach(r=>{const key=sectionKey(r);const id=`${key}|${r.institutionName}`;if(!by.has(id))by.set(id,{institution:r.institutionName,sequenceKey:key,records:[]});by.get(id).records.push(r)});return [...by.values()];}
+function orderedEntries(recs){const rank=new Map(SEQ_DEFAULT.map((k,i)=>[k,i]));return groupDownloadEntries(recs).sort((a,b)=>(rank.get(a.sequenceKey)??99)-(rank.get(b.sequenceKey)??99)||azCompare(a.institution,b.institution));}
 function loadPrintSettings(){try{const j=JSON.parse(localStorage.getItem('catalogPrintSettings')||'null');if(j)state.print={...state.print,...j,richText:{...RICH_TEXT_DEFAULTS,...(j.richText||{})}}}catch(e){}}
 function savePrintSettings(){localStorage.setItem('catalogPrintSettings',JSON.stringify(state.print))}
 const RICH_INPUTS={month:'r-month',auditTitle:'r-audit-title',auditBody:'r-audit-body',catalogTitle:'r-catalog-title',sectionTitle:'r-section-title',tableHeader:'r-table-header',tableBody:'r-table-body',footer:'r-footer',finTitle:'r-fin-title',finSubtitle:'r-fin-subtitle',finBody:'r-fin-body',name:'r-name',designation:'r-designation',contact:'r-contact'};
@@ -673,7 +675,7 @@ function auditText(stamp){const dt=new Date(stamp.timestamp||Date.now());return 
 
 const COMPACT_HEADERS=['Logo','bank','code','type','Product Type','Payout %','payout dates','conditions','City'];
 const COMPACT_GROUPS=[['Public|Spot','PSU Banks SPOT'],['Public|MIS','PSU Banks MIS'],['Private|Spot','Private Banks SPOT'],['Private|MIS','Private Banks MIS'],['NBFC|Spot','NBFC SPOT'],['NBFC|MIS','NBFC MIS']];
-function compactGroupKey(r){return `${r.institutionClass||'NBFC'}|${isUpcoming(r)?'MIS':(/spot/i.test(r.paymentType||'')?'Spot':'MIS')}`;}
+function compactGroupKey(r){return sectionKey(r);}
 const COMPACT_FOOTER=[
  'Mandate: Please keep nbloans.bankconfirmation@nobroker.in in CC on all banker confirmation emails to ensure NoBroker Loans is notified immediately upon approval.',
  '*Send all login confirmations to nbloansadmin@nobroker.in with banker name, email ID, customer name, loan amount, and loan type **100% Subvention & PF deductions value is applicable on DSA Payout.'
