@@ -158,6 +158,18 @@ While a browser is signed in, the header of the catalog and Vehicle Loans pages 
 
 To remove access, set `active = false` on the row (or remove the user in Clerk). The Clerk instance is a development instance: it shows a "Development mode" badge and has usage limits. Move to a Clerk production instance (needs a custom domain) before wider use.
 
+## Bank category (PSU / Private / NBFC)
+
+The source of truth is the **Bank Category** tab of the Core Sheet (gid `1502145018`). The Apps Script sync (`syncCatalog`, every 5 minutes) reads it and mirrors it into `public.catalog_institution_classes`. It never writes to the sheet. `/api/catalog` attaches `institutionClass` to each product by institution name, matched ignoring case, spacing and punctuation.
+
+- **Tab layout:** a header row with a name column (Institution / Bank / Lender) and a category column (Category / Class / Type). Category text maps as follows:
+  - Public: public, PSU, PSB, government, nationalised.
+  - Private: private, small finance bank, SFB, foreign.
+  - NBFC: NBFC, HFC, housing finance, non-banking.
+- **Bad tab data:** unknown category text, or one name with two categories, stops only the category sync, with no writes. The error is in the run log and in the Script Property `LAST_CATEGORY_SYNC_ERROR`. Products still sync.
+- **Fallback:** a name missing from the tab, or no category data at all, is classified by the site's rules in `script.js` (`classifyInstitution`).
+- **Table:** `catalog_institution_classes`, with columns `institution_key` (primary key), `institution_name`, `category_label`, `institution_class` (`Public`/`Private`/`NBFC`), `source_row` and `synced_at`. RLS is on; only `service_role` can read or write.
+
 ## Inspect deterrent
 
 `deter.js` is loaded on every page (catalog, Vehicle Loans, Refer & Earn, referral tools). It blocks the right-click menu, F12, Ctrl/Cmd+Shift+I/J/C/K, Cmd+Option+I/J/C/U, Ctrl/Cmd+U (view source), Ctrl/Cmd+S and image dragging, shows a short "Inspecting this page is disabled." notice, and prints a warning in the console. Right-click and shortcuts still work inside text boxes, so copy and paste keep working.
