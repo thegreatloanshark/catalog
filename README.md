@@ -9,7 +9,7 @@ Catalog website with NB, FinWizz and Vehicle Loans views and PDF downloads.
 - `finwizz-data.json`: FinWizz product data.
 - `vehicle-loans.html`, `vehicle-loans.js`, `vehicle-loans.css`: Vehicle Loans catalog.
 - `vehicle-data.json` and `vehicle-pdf-terms.json`: vehicle product data and PDF terms.
-- `bank_logos.png`, `bank_logos_2.png`, `rich-pages.jpg` and `assets/catalog/`: bank logos and PDF artwork. The shared PDF and logo code is embedded at the top of both `script.js` and `vehicle-loans.js`. Change both copies together.
+- `bank_logos.png`, `bank_logos_2.png`, `bank_logos_3.png`, `rich-pages.jpg` and `assets/catalog/`: bank logos and PDF artwork. The shared PDF and logo code is embedded at the top of both `script.js` and `vehicle-loans.js`. Change both copies together.
 - `theme.css`, `theme.js`: shared look and the phone layout for all catalog pages.
 - `analytics.js`: consent banner and tracking (see Analytics).
 - `refer/`: Refer & Earn page and referral tools. `api/vh/` runs its OTP in demo mode (`api/_lib/demo.js`, `api/_lib/vh-allowlist.js`).
