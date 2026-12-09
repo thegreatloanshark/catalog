@@ -84,7 +84,7 @@
     search:'#search',download:'#download',
     caption:{all:'All',newCar:'New Car',usedCar:'Used Car'},dot:{all:'All',newCar:'New',usedCar:'Used'}
   }:{
-    product:'#product-filter',selects:['#product-filter','#payment-filter','#city-filter'],defaults:{},
+    product:'#product-filter',selects:['#category-filter','#product-filter','#payment-filter','#city-filter'],defaults:{},
     search:'#search-input',download:'#download-fab',
     caption:{'':'All',HL:'Home Loan',LAP:'Property',PL:'Personal',BL:'Business',OTHER:'Other'},dot:{'':'All',OTHER:'+'}
   };
