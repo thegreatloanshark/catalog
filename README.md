@@ -2,6 +2,14 @@
 
 Catalog website with NB, FinWizz and Vehicle Loans views and PDF downloads.
 
+### CarDekho update - 10 December 2026
+
+The vehicle catalogue now uses the December 2026 new-car channel scheme (10 December), used-car payout scheme, and subvention grid. The refresh contains 257 new-car rows, 41 used-car rows across Delta/Gamma/Alpha, 85 subvention rows, and 171 vehicle classifications.
+
+Payout rates are calculated once from the supplied source rates: `ROUNDDOWN(source percentage points * 0.90, 2)`. For example, `3.75%` becomes `3.37%`, `1.75%` becomes `1.57%`, and `0.65%` becomes `0.58%`. The stored data is already adjusted; the page and PDF must not multiply it again. Use decimal or integer arithmetic and apply truncation after multiplication if the multiplier changes. Explicit new-car payout adjustments in the conditions use the same basis; loan ROI, eligibility thresholds, and proportional slab modifiers remain unchanged. All subvention grid rates, fees, tenors and deductions remain as supplied, including the 30 numbered terms (the source skips number 15).
+
+`vehicle-data.json` supplies both the page and its PDF. `vehicle-pdf-terms.json` supplies the used-car annexure. Neither file is part of the main Supabase catalogue feed. Validation checked all 539 numeric payout cells against the source grids and retained the December subvention values without scaling.
+
 ## Pages and data
 
 - `index.html`, `script.js`, `styles.css`: NB and FinWizz catalog.
@@ -218,3 +226,4 @@ CTRs: in GA4 → Explore, divide an event's count by `page_view` for the same pa
 ## Status labels
 
 Only Upcoming Banks and PAYOUTS APPLICABLE ONLY FOR 100% FULFILMENT IN METRO CITIES are retained as catalog status labels. Product values, payment modes, filters and functional error messages remain.
+
