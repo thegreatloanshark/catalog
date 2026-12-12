@@ -316,8 +316,8 @@
         ],
         [
           "HDFC",
-          "",
-          "",
+          "Normal",
+          "Company",
           "10 to 20 lacs",
           "39-60",
           "",
@@ -327,8 +327,8 @@
         ],
         [
           "HDFC",
-          "",
-          "",
+          "Normal",
+          "Company",
           "20 to 25 lacs",
           "39-60",
           "",
@@ -338,8 +338,8 @@
         ],
         [
           "HDFC",
-          "",
-          "",
+          "Normal",
+          "Company",
           "25 to 50 lacs",
           "39-60",
           "",
@@ -349,8 +349,8 @@
         ],
         [
           "HDFC",
-          "",
-          "",
+          "Normal",
+          "Company",
           ">50 lacs",
           "39-60",
           "",
@@ -2555,7 +2555,7 @@
         ]
       ],
       "notes": [
-        "C1: 1. ROI waiver approval to be taken from Business Product\n2. NIL Payout for tenure below 1 year\n3. For all No Income proof customer rate will be 1% higher\n4. For an ROI reduction of 25 BPS, partner payout reduces by 22 BPS (90% of the source deduction, rounded down to two decimal places in percentage points)."
+        "C1: 1. ROI waiver approval to be taken from Business Product\n2. NIL Payout for tenure below 1 year\n3. For all No Income proof customer rate will be 1% higher\n4. Payout reduces proportionately when the ROI is lowered. For example, a 25 BPS reduction in ROI reduces the partner payout by 22 BPS."
       ],
       "sourcePage": 4
     },
