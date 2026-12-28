@@ -1,5 +1,8 @@
 # NoBroker Loans Catalog
 
+> **Moved (28 Dec 2026):** the catalog now lives in NB 360 → Banks → Payout catalog (https://nb360.nbloans.workers.dev/#banks).
+> This site's catalog pages redirect there. Downloads and the change log are for NB 360 super admins only. `/refer` and `/api/vh` are unchanged.
+
 Catalog website with NB, FinWizz and Vehicle Loans views and PDF downloads.
 
 ### CarDekho update - 10 December 2026

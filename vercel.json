@@ -1,5 +1,11 @@
 {
   "functions": {
     "api/catalog-changes.js": { "includeFiles": "api/_lib/fonts/**" }
-  }
+  },
+  "redirects": [
+    { "source": "/", "destination": "https://nb360.nbloans.workers.dev/#banks", "permanent": false },
+    { "source": "/index.html", "destination": "https://nb360.nbloans.workers.dev/#banks", "permanent": false },
+    { "source": "/vehicle-loans.html", "destination": "https://nb360.nbloans.workers.dev/#banks", "permanent": false },
+    { "source": "/vehicle-loans", "destination": "https://nb360.nbloans.workers.dev/#banks", "permanent": false }
+  ]
 }
